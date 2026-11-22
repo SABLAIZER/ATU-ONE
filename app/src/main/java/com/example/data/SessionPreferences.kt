@@ -26,6 +26,7 @@ data class StudentSession(
     val totalFeesGhs: Double = 3500.0,
     val rememberMe: Boolean = true,
     val notificationsEnabled: Boolean = true,
+    val mutedLiveClassIds: Set<String> = emptySet(),
     val isDarkTheme: Boolean = true
 )
 
@@ -44,10 +45,17 @@ class SessionPreferences(private val context: Context) {
         val TOTAL_FEES = doublePreferencesKey("total_fees_ghs")
         val REMEMBER_ME = booleanPreferencesKey("remember_me")
         val NOTIFICATIONS = booleanPreferencesKey("notifications_enabled")
+        val MUTED_LIVE_CLASS_IDS = stringPreferencesKey("muted_live_class_ids")
         val IS_DARK_THEME = booleanPreferencesKey("is_dark_theme")
     }
 
     val sessionFlow: Flow<StudentSession> = context.dataStore.data.map { prefs ->
+        val mutedRaw = prefs[Keys.MUTED_LIVE_CLASS_IDS].orEmpty()
+        val mutedSet = if (mutedRaw.isBlank()) {
+            emptySet()
+        } else {
+            mutedRaw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        }
         StudentSession(
             isLoggedIn = prefs[Keys.IS_LOGGED_IN] ?: false,
             hasCompletedOnboarding = prefs[Keys.HAS_ONBOARDED] ?: false,
@@ -61,6 +69,7 @@ class SessionPreferences(private val context: Context) {
             totalFeesGhs = prefs[Keys.TOTAL_FEES] ?: 3500.0,
             rememberMe = prefs[Keys.REMEMBER_ME] ?: true,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS] ?: true,
+            mutedLiveClassIds = mutedSet,
             isDarkTheme = prefs[Keys.IS_DARK_THEME] ?: true
         )
     }
@@ -107,6 +116,26 @@ class SessionPreferences(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[Keys.NOTIFICATIONS] = enabled
         }
+    }
+
+    suspend fun toggleLiveClassAlert(liveClassId: String): Boolean {
+        var nowEnabled = true
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.MUTED_LIVE_CLASS_IDS].orEmpty()
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            if (current.contains(liveClassId)) {
+                current.remove(liveClassId)
+                nowEnabled = true
+            } else {
+                current.add(liveClassId)
+                nowEnabled = false
+            }
+            prefs[Keys.MUTED_LIVE_CLASS_IDS] = current.joinToString(",")
+        }
+        return nowEnabled
     }
 
     suspend fun setDarkTheme(isDark: Boolean) {

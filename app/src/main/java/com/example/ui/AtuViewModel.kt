@@ -9,18 +9,24 @@ import com.example.data.AtuRepository
 import com.example.data.AuthAttemptResult
 import com.example.data.CourseEntity
 import com.example.data.GpaSummary
+import com.example.data.LibraryBookEntity
+import com.example.data.LiveClassScheduleItem
+import com.example.data.LiveClassStatus
 import com.example.data.MarketplaceItemEntity
 import com.example.data.PortalShortcut
 import com.example.data.SessionPreferences
 import com.example.data.StudentSession
 import com.example.data.TimetableClassEntity
+import com.example.data.UploaderLeaderboardEntity
 import com.example.data.WalletTransactionEntity
+import com.example.notifications.AtuNotificationService
 import com.example.notifications.SemesterReminderScheduler
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -47,13 +53,26 @@ data class SignInUiState(
     val isSubmitting: Boolean = false
 )
 
+data class ActiveLiveRoom(
+    val roomName: String,
+    val courseCode: String,
+    val courseTitle: String,
+    val level: String,
+    val participantName: String,
+    val participantStudentId: String,
+    val isLecturerHost: Boolean,
+    val initialParticipants: Int
+)
+
 private data class RoomBundle(
     val courses: List<CourseEntity>,
     val downloadedPaperIds: Set<String>,
     val bookmarkIds: Set<String>,
     val transactions: List<WalletTransactionEntity>,
     val timetableClasses: List<TimetableClassEntity>,
-    val marketplaceItems: List<MarketplaceItemEntity>
+    val marketplaceItems: List<MarketplaceItemEntity>,
+    val libraryBooks: List<LibraryBookEntity>,
+    val topUploaders: List<UploaderLeaderboardEntity>
 )
 
 private data class AuthUiBundle(
@@ -63,7 +82,10 @@ private data class AuthUiBundle(
     val signInState: SignInUiState,
     val activePortal: PortalShortcut,
     val statusMessage: String?,
-    val selectedTimetableDay: String
+    val selectedTimetableDay: String,
+    val selectedMapLocationId: String,
+    val mapCibtRouteMode: Boolean,
+    val activeLiveRoom: ActiveLiveRoom?
 )
 
 data class AtuUiState(
@@ -79,8 +101,14 @@ data class AtuUiState(
     val plannerEvents: List<TimetableClassEntity> = emptyList(),
     val selectedTimetableDay: String = "Mon",
     val marketplaceItems: List<MarketplaceItemEntity> = emptyList(),
+    val libraryBooks: List<LibraryBookEntity> = emptyList(),
+    val topUploaders: List<UploaderLeaderboardEntity> = emptyList(),
+    val activeLiveRoom: ActiveLiveRoom? = null,
     val activePortalUrl: String = AtuCatalog.portalShortcuts.first().url,
     val activePortalTitle: String = AtuCatalog.portalShortcuts.first().title,
+    val selectedMapLocationId: String = "loc_library",
+    val mapCibtRouteMode: Boolean = false,
+    val pendingNotificationRoute: String? = null,
     val signInState: SignInUiState = SignInUiState(),
     val statusBannerMessage: String? = null
 )
@@ -98,7 +126,18 @@ class AtuViewModel(application: Application) : AndroidViewModel(application) {
     private val activePortal = MutableStateFlow(AtuCatalog.portalShortcuts.first())
     private val statusMessage = MutableStateFlow<String?>(null)
     private val selectedTimetableDay = MutableStateFlow("Mon")
+    private val selectedMapLocationId = MutableStateFlow("loc_library")
+    private val mapCibtRouteMode = MutableStateFlow(false)
+    private val activeLiveRoom = MutableStateFlow<ActiveLiveRoom?>(null)
+    private val pendingNotificationRoute = MutableStateFlow<String?>(null)
     private var prefilledFromRemember = false
+
+    private val libraryBundleFlow = combine(
+        repository.libraryBooksFlow,
+        repository.topUploadersFlow
+    ) { books, uploaders ->
+        books to uploaders
+    }
 
     private val roomBundleFlow = combine(
         repository.coursesFlow,
@@ -106,7 +145,8 @@ class AtuViewModel(application: Application) : AndroidViewModel(application) {
         repository.bookmarkIdsFlow,
         repository.transactionsFlow,
         repository.timetableClassesFlow,
-        repository.marketplaceItemsFlow
+        repository.marketplaceItemsFlow,
+        libraryBundleFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val courses = values[0] as List<CourseEntity>
@@ -120,6 +160,8 @@ class AtuViewModel(application: Application) : AndroidViewModel(application) {
         val timetable = values[4] as List<TimetableClassEntity>
         @Suppress("UNCHECKED_CAST")
         val market = values[5] as List<MarketplaceItemEntity>
+        @Suppress("UNCHECKED_CAST")
+        val libPair = values[6] as Pair<List<LibraryBookEntity>, List<UploaderLeaderboardEntity>>
 
         RoomBundle(
             courses = courses,
@@ -127,8 +169,14 @@ class AtuViewModel(application: Application) : AndroidViewModel(application) {
             bookmarkIds = bookmarks,
             transactions = txs,
             timetableClasses = timetable,
-            marketplaceItems = market
+            marketplaceItems = market,
+            libraryBooks = libPair.first,
+            topUploaders = libPair.second
         )
+    }
+
+    private val mapStateFlow = combine(selectedMapLocationId, mapCibtRouteMode, activeLiveRoom) { locId, cibtMode, liveRoom ->
+        Triple(locId, cibtMode, liveRoom)
     }
 
     private val authUiBundleFlow = combine(
@@ -138,7 +186,8 @@ class AtuViewModel(application: Application) : AndroidViewModel(application) {
         signInState,
         activePortal,
         statusMessage,
-        selectedTimetableDay
+        selectedTimetableDay,
+        mapStateFlow
     ) { values ->
         val isSplash = values[0] as Boolean
         val showAuth = values[1] as Boolean
@@ -147,13 +196,27 @@ class AtuViewModel(application: Application) : AndroidViewModel(application) {
         val portal = values[4] as PortalShortcut
         val banner = values[5] as String?
         val day = values[6] as String
-        AuthUiBundle(isSplash, showAuth, session, signIn, portal, banner, day)
+        @Suppress("UNCHECKED_CAST")
+        val mapTriple = values[7] as Triple<String, Boolean, ActiveLiveRoom?>
+        AuthUiBundle(
+            splashDone = isSplash,
+            showSignIn = showAuth,
+            session = session,
+            signInState = signIn,
+            activePortal = portal,
+            statusMessage = banner,
+            selectedTimetableDay = day,
+            selectedMapLocationId = mapTriple.first,
+            mapCibtRouteMode = mapTriple.second,
+            activeLiveRoom = mapTriple.third
+        )
     }
 
     val uiState: StateFlow<AtuUiState> = combine(
         roomBundleFlow,
-        authUiBundleFlow
-    ) { room, auth ->
+        authUiBundleFlow,
+        pendingNotificationRoute
+    ) { room, auth, pendingRoute ->
         if (!prefilledFromRemember && auth.session.rememberMe && auth.session.studentId.isNotBlank() && auth.signInState.studentId.isBlank()) {
             prefilledFromRemember = true
             signInState.update {
@@ -189,8 +252,14 @@ class AtuViewModel(application: Application) : AndroidViewModel(application) {
             plannerEvents = plannerEvents,
             selectedTimetableDay = auth.selectedTimetableDay,
             marketplaceItems = room.marketplaceItems,
+            libraryBooks = room.libraryBooks,
+            topUploaders = room.topUploaders,
+            activeLiveRoom = auth.activeLiveRoom,
             activePortalUrl = auth.activePortal.url,
             activePortalTitle = auth.activePortal.title,
+            selectedMapLocationId = auth.selectedMapLocationId,
+            mapCibtRouteMode = auth.mapCibtRouteMode,
+            pendingNotificationRoute = pendingRoute,
             signInState = auth.signInState,
             statusBannerMessage = auth.statusMessage
         )
@@ -205,6 +274,23 @@ class AtuViewModel(application: Application) : AndroidViewModel(application) {
             repository.ensureSeedData()
             delay(1000)
             splashDone.value = true
+        }
+        viewModelScope.launch {
+            combine(
+                repository.sessionFlow,
+                repository.timetableClassesFlow
+            ) { session, classes ->
+                Triple(session.notificationsEnabled, session.mutedLiveClassIds, classes)
+            }
+                .distinctUntilChanged()
+                .collect { (enabled, mutedIds, classes) ->
+                    AtuNotificationService.syncAll15MinuteAlerts(
+                        context = getApplication(),
+                        notificationsEnabled = enabled,
+                        timetableClasses = classes,
+                        mutedLiveClassIds = mutedIds
+                    )
+                }
         }
     }
 
@@ -403,7 +489,76 @@ class AtuViewModel(application: Application) : AndroidViewModel(application) {
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setNotificationsEnabled(enabled)
+            showStatus(
+                if (enabled) "15-min Live Class & Exam alerts enabled"
+                else "Scheduled class & exam alerts paused"
+            )
         }
+    }
+
+    fun toggleLiveClassAlert(item: LiveClassScheduleItem) {
+        viewModelScope.launch {
+            val enabled = repository.toggleLiveClassAlert(item.id)
+            if (enabled) {
+                AtuNotificationService.scheduleLiveClass15MinAlert(getApplication(), item)
+                showStatus("15-min alert set for ${item.courseCode} Live Class")
+            } else {
+                AtuNotificationService.cancelLiveClassAlert(getApplication(), item.id)
+                showStatus("15-min alert muted for ${item.courseCode}")
+            }
+        }
+    }
+
+    fun scheduleCustomLiveClassAlert(
+        roomName: String,
+        courseCode: String,
+        topic: String,
+        level: String,
+        startDelayMinutes: Int
+    ) {
+        if (startDelayMinutes <= 0) return
+        val startMillis = System.currentTimeMillis() + startDelayMinutes * 60_000L
+        val item = LiveClassScheduleItem(
+            id = "live_custom_${roomName.lowercase()}",
+            courseCode = courseCode.trim().uppercase().ifBlank { "ATU" },
+            courseTitle = topic.trim().ifBlank { "Live Lecture" },
+            timeLabel = "Starts in $startDelayMinutes mins",
+            lecturer = uiState.value.session.fullName.ifBlank { "Lecturer" },
+            level = level,
+            roomName = roomName,
+            status = LiveClassStatus.UPCOMING,
+            statusLabel = "Starts in $startDelayMinutes mins",
+            participantsCount = 1
+        )
+        AtuNotificationService.scheduleLiveClass15MinAlert(
+            context = getApplication(),
+            item = item,
+            customStartTimestampMillis = startMillis
+        )
+        showStatus("15-min alert scheduled for ${item.courseCode} ($roomName)")
+    }
+
+    fun sendTestNotificationAlert(isLiveClass: Boolean) {
+        AtuNotificationService.sendImmediateTestAlert(
+            context = getApplication(),
+            isLiveClass = isLiveClass,
+            courseCode = if (isLiveClass) "INF101" else "INF 101",
+            title = if (isLiveClass) "Introduction to Computing Live Class" else "Intro to Applied Informatics Exam"
+        )
+        showStatus(
+            if (isLiveClass) "Sent 15-min Live Class alert notification"
+            else "Sent 15-min Exam reminder notification"
+        )
+    }
+
+    fun handleNotificationRoute(route: String?) {
+        if (!route.isNullOrBlank()) {
+            pendingNotificationRoute.value = route
+        }
+    }
+
+    fun consumeNotificationRoute() {
+        pendingNotificationRoute.value = null
     }
 
     fun setDarkTheme(isDark: Boolean) {
@@ -626,6 +781,90 @@ class AtuViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectPortalShortcut(shortcut: PortalShortcut) {
         activePortal.value = shortcut
+    }
+
+    fun focusCampusMap(locationId: String? = null, cibtMode: Boolean = false) {
+        if (!locationId.isNullOrBlank()) {
+            selectedMapLocationId.value = locationId
+        }
+        mapCibtRouteMode.value = cibtMode
+    }
+
+    fun startOrJoinLiveClass(
+        roomName: String,
+        courseCode: String,
+        courseTitle: String,
+        level: String,
+        participantName: String,
+        participantStudentId: String,
+        isLecturerHost: Boolean,
+        initialParticipants: Int = 1
+    ) {
+        val cleanRoom = AtuCatalog.extractJitsiRoomName(roomName)
+        if (cleanRoom.isBlank()) {
+            showStatus("Enter a valid Live Class room code or Jitsi link")
+            return
+        }
+        val cleanName = participantName.trim().ifBlank { uiState.value.session.fullName.ifBlank { "ATU Student" } }
+        val cleanId = participantStudentId.trim().ifBlank { uiState.value.session.studentId.ifBlank { "ATU-ID" } }
+        activeLiveRoom.value = ActiveLiveRoom(
+            roomName = cleanRoom,
+            courseCode = courseCode.trim().uppercase().ifBlank { "ATU" },
+            courseTitle = courseTitle.trim().ifBlank { cleanRoom },
+            level = level.trim().ifBlank { uiState.value.session.level },
+            participantName = cleanName,
+            participantStudentId = cleanId,
+            isLecturerHost = isLecturerHost,
+            initialParticipants = initialParticipants.coerceAtLeast(1)
+        )
+    }
+
+    fun leaveLiveClass() {
+        activeLiveRoom.value = null
+    }
+
+    fun toggleBookSaved(book: LibraryBookEntity) {
+        viewModelScope.launch {
+            repository.toggleLibraryBookSaved(book.id, book.isSaved)
+            showStatus(if (book.isSaved) "Removed \"${book.title}\" from My Saved" else "Saved \"${book.title}\" to My Saved")
+        }
+    }
+
+    fun downloadLibraryBook(book: LibraryBookEntity) {
+        viewModelScope.launch {
+            repository.downloadLibraryBook(book.id)
+            showStatus("Downloaded \"${book.title}\" for offline reading")
+        }
+    }
+
+    fun uploadLibraryBook(
+        title: String,
+        courseCode: String,
+        level: String,
+        category: String,
+        description: String,
+        pdfUri: String,
+        driveLink: String
+    ) {
+        if (title.isBlank()) {
+            showStatus("Enter a book or note title")
+            return
+        }
+        val session = uiState.value.session
+        viewModelScope.launch {
+            repository.uploadLibraryBook(
+                title = title,
+                courseCode = courseCode,
+                level = level,
+                category = category,
+                description = description,
+                pdfUri = pdfUri,
+                driveLink = driveLink,
+                uploaderName = session.fullName.ifBlank { "ATU Student" },
+                uploaderStudentId = session.studentId.ifBlank { "ATU-STUDENT" }
+            )
+            showStatus("Thank you! You earned +50 Points")
+        }
     }
 
     fun showStatus(message: String) {

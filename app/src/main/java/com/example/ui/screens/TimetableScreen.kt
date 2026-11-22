@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
@@ -75,6 +77,7 @@ fun TimetableScreen(
     onSelectDay: (String) -> Unit,
     onAddClass: (day: String, code: String, title: String, time: String, lecturer: String, room: String) -> Unit,
     onToggleReminder: (TimetableClassEntity) -> Unit,
+    onOpenLocationOnMap: (String) -> Unit,
     onDeleteClass: (Int) -> Unit
 ) {
     val colors = AtuTheme.colors
@@ -131,18 +134,35 @@ fun TimetableScreen(
                         color = colors.goldAccent
                     )
                 }
-                Button(
-                    onClick = { showAddDialog = true },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.blue,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier.testTag("timetable_add_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add Class", fontWeight = FontWeight.Bold)
+                    IconButton(
+                        onClick = { onOpenLocationOnMap("") },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("timetable_map_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Map,
+                            contentDescription = "Open campus map",
+                            tint = colors.goldAccent
+                        )
+                    }
+                    Button(
+                        onClick = { showAddDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.blue,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.testTag("timetable_add_button")
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add Class", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
@@ -225,6 +245,7 @@ fun TimetableScreen(
                         TimetableClassCard(
                             item = item,
                             onToggleReminder = { onToggleReminder(item) },
+                            onLocateRoom = { onOpenLocationOnMap(item.room) },
                             onDelete = { onDeleteClass(item.id) }
                         )
                     }
@@ -263,6 +284,7 @@ fun TimetableScreen(
 private fun TimetableClassCard(
     item: TimetableClassEntity,
     onToggleReminder: () -> Unit,
+    onLocateRoom: () -> Unit,
     onDelete: () -> Unit
 ) {
     val colors = AtuTheme.colors
@@ -305,12 +327,14 @@ private fun TimetableClassCard(
                         backgroundColor = colors.goldContainer,
                         contentColor = colors.goldAccent
                     )
-                    AtuBadge(
-                        text = item.room,
-                        backgroundColor = colors.blueContainer,
-                        contentColor = colors.textPrimary,
-                        icon = Icons.Filled.LocationOn
-                    )
+                    Box(modifier = Modifier.clickable(onClick = onLocateRoom)) {
+                        AtuBadge(
+                            text = item.room,
+                            backgroundColor = colors.blueContainer,
+                            contentColor = colors.textPrimary,
+                            icon = Icons.Filled.LocationOn
+                        )
+                    }
                 }
                 Text(
                     text = item.courseTitle,

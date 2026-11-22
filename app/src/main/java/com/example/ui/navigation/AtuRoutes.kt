@@ -13,4 +13,7 @@ object AtuRoutes {
     const val STUDENT_PORTAL = "student_portal"
     const val MARKETPLACE = "marketplace"
     const val SIP_WEB_PORTAL = "sip_web_portal"
+    const val CAMPUS_MAP = "campus_map"
+    const val LIVE_CLASS = "live_class"
+    const val E_LIBRARY = "e_library"
 }

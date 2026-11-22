@@ -20,6 +20,8 @@ class AtuRepository(
     val bookmarkIdsFlow: Flow<List<String>> = dao.observeBookmarkIds()
     val timetableClassesFlow: Flow<List<TimetableClassEntity>> = dao.observeTimetableClasses()
     val marketplaceItemsFlow: Flow<List<MarketplaceItemEntity>> = dao.observeMarketplaceItems()
+    val libraryBooksFlow: Flow<List<LibraryBookEntity>> = dao.observeLibraryBooks()
+    val topUploadersFlow: Flow<List<UploaderLeaderboardEntity>> = dao.observeTopUploaders()
 
     suspend fun ensureSeedData() {
         if (dao.getCourseCount() == 0) {
@@ -137,12 +139,12 @@ class AtuRepository(
                         courseTitle = "Structured Programming Project",
                         timeSlot = "11:59 PM",
                         lecturer = "Project Deadline",
-                        room = "VClass Submission",
+                        room = "ATU ONE Submission",
                         entryType = TimetableClassEntity.ENTRY_DEADLINE,
                         eventDateLabel = "In 6 days",
                         eventTimestampMillis = now + 6L * 86_400_000L,
                         reminderEnabled = true,
-                        reminderLeadMinutes = 1440,
+                        reminderLeadMinutes = 15,
                         createdAt = now - 500
                     ),
                     TimetableClassEntity(
@@ -156,7 +158,7 @@ class AtuRepository(
                         eventDateLabel = "In 14 days",
                         eventTimestampMillis = now + 14L * 86_400_000L,
                         reminderEnabled = true,
-                        reminderLeadMinutes = 1440,
+                        reminderLeadMinutes = 15,
                         createdAt = now - 250
                     )
                 )
@@ -249,6 +251,14 @@ class AtuRepository(
                 )
             )
         }
+
+        if (dao.getLibraryBookCount() == 0) {
+            dao.insertLibraryBooks(AtuCatalog.seededLibraryBooks())
+        }
+
+        if (dao.getLeaderboardCount() == 0) {
+            dao.insertUploaders(AtuCatalog.seededLeaderboard())
+        }
     }
 
     suspend fun hasRegisteredAccount(): Boolean = dao.getAccountCount() > 0
@@ -329,6 +339,9 @@ class AtuRepository(
     suspend fun setNotificationsEnabled(enabled: Boolean) =
         sessionPreferences.setNotificationsEnabled(enabled)
 
+    suspend fun toggleLiveClassAlert(liveClassId: String): Boolean =
+        sessionPreferences.toggleLiveClassAlert(liveClassId)
+
     suspend fun setDarkTheme(isDark: Boolean) =
         sessionPreferences.setDarkTheme(isDark)
 
@@ -394,7 +407,7 @@ class AtuRepository(
                 courseTitle = title.trim().ifBlank { courseCode.trim().uppercase() },
                 timeSlot = timeSlot.trim().ifBlank { "09:00 AM" },
                 lecturer = defaultSubtitle,
-                room = location.trim().ifBlank { if (entryType == TimetableClassEntity.ENTRY_EXAM) "Main Auditorium" else "VClass Portal" },
+                room = location.trim().ifBlank { if (entryType == TimetableClassEntity.ENTRY_EXAM) "Main Auditorium" else "ATU ONE Portal" },
                 entryType = entryType,
                 eventDateLabel = dateLabel.trim(),
                 eventTimestampMillis = eventTimestampMillis,
@@ -464,6 +477,70 @@ class AtuRepository(
                 isCredit = isCredit
             )
         )
+    }
+
+    suspend fun toggleLibraryBookSaved(bookId: String, currentlySaved: Boolean) {
+        dao.updateLibraryBookSaved(bookId, !currentlySaved)
+    }
+
+    suspend fun downloadLibraryBook(bookId: String) {
+        dao.incrementLibraryBookDownload(bookId)
+    }
+
+    suspend fun uploadLibraryBook(
+        title: String,
+        courseCode: String,
+        level: String,
+        category: String,
+        description: String,
+        pdfUri: String,
+        driveLink: String,
+        uploaderName: String,
+        uploaderStudentId: String
+    ) {
+        val cleanTitle = title.trim()
+        val cleanCode = courseCode.trim().uppercase().ifBlank { "GEN100" }
+        val cleanAuthor = uploaderName.trim().ifBlank { "ATU Student" }
+        val cleanStudentId = uploaderStudentId.trim().uppercase().ifBlank { "ATU-STUDENT" }
+        val id = "book_user_${System.currentTimeMillis()}"
+        val coverPalette = listOf(0xFF0077CC, 0xFF0A7E64, 0xFF6A3DE8, 0xFFD97706, 0xFF2563EB)
+        val book = LibraryBookEntity(
+            id = id,
+            title = cleanTitle,
+            authorOrUploader = cleanAuthor,
+            courseCode = cleanCode,
+            level = level,
+            category = category,
+            pages = if (pdfUri.isNotBlank()) 48 else 64,
+            downloads = 1,
+            rating = 5.0,
+            description = description.trim().ifBlank { "Student-contributed study resource for $cleanCode." },
+            coverColorHex = coverPalette.random(),
+            isSaved = true,
+            isDownloaded = false,
+            pdfUri = pdfUri.trim(),
+            driveLink = driveLink.trim(),
+            samplePagesText = "$cleanTitle\nUploaded by $cleanAuthor ($cleanStudentId)\n\n${description.trim().ifBlank { "Shared via ATU ONE E-Library." }}|||PAGE|||Study Notes & Summary\n\nCourse: $cleanCode • $level • $category\n\nThank you for contributing to the ATU ONE student knowledge base!"
+        )
+        dao.insertLibraryBook(book)
+
+        val existing = dao.getUploaderById(cleanStudentId)
+        val updated = if (existing != null) {
+            existing.copy(
+                studentName = cleanAuthor,
+                booksUploaded = existing.booksUploaded + 1,
+                points = existing.points + 50,
+                updatedAt = System.currentTimeMillis()
+            )
+        } else {
+            UploaderLeaderboardEntity(
+                studentId = cleanStudentId,
+                studentName = cleanAuthor,
+                booksUploaded = 1,
+                points = 50
+            )
+        }
+        dao.upsertUploader(updated)
     }
 
     companion object {

@@ -110,4 +110,39 @@ interface AtuDao {
 
     @Query("DELETE FROM marketplace_items WHERE id = :id")
     suspend fun deleteMarketplaceItemById(id: Int)
+
+    // ATU ONE E-Library Books
+    @Query("SELECT * FROM library_books ORDER BY createdAt DESC")
+    fun observeLibraryBooks(): Flow<List<LibraryBookEntity>>
+
+    @Query("SELECT COUNT(*) FROM library_books")
+    suspend fun getLibraryBookCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLibraryBook(book: LibraryBookEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLibraryBooks(books: List<LibraryBookEntity>)
+
+    @Query("UPDATE library_books SET isSaved = :saved WHERE id = :bookId")
+    suspend fun updateLibraryBookSaved(bookId: String, saved: Boolean)
+
+    @Query("UPDATE library_books SET isDownloaded = 1, downloads = downloads + 1 WHERE id = :bookId")
+    suspend fun incrementLibraryBookDownload(bookId: String)
+
+    // E-Library Top Uploaders Leaderboard
+    @Query("SELECT * FROM library_leaderboard ORDER BY points DESC, booksUploaded DESC, updatedAt DESC")
+    fun observeTopUploaders(): Flow<List<UploaderLeaderboardEntity>>
+
+    @Query("SELECT COUNT(*) FROM library_leaderboard")
+    suspend fun getLeaderboardCount(): Int
+
+    @Query("SELECT * FROM library_leaderboard WHERE studentId = :studentId LIMIT 1")
+    suspend fun getUploaderById(studentId: String): UploaderLeaderboardEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUploader(uploader: UploaderLeaderboardEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertUploaders(uploaders: List<UploaderLeaderboardEntity>)
 }

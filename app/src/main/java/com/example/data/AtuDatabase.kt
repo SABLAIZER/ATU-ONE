@@ -13,9 +13,11 @@ import androidx.room.RoomDatabase
         CampusBookmarkEntity::class,
         StudentAccountEntity::class,
         TimetableClassEntity::class,
-        MarketplaceItemEntity::class
+        MarketplaceItemEntity::class,
+        LibraryBookEntity::class,
+        UploaderLeaderboardEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AtuDatabase : RoomDatabase() {

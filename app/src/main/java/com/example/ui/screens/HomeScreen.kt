@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apartment
@@ -46,14 +47,17 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -137,12 +141,16 @@ fun HomeScreen(
     ) -> Unit,
     onTogglePlannerReminder: (TimetableClassEntity) -> Unit,
     onDeletePlannerEvent: (Int) -> Unit,
+    onSendTestExamAlert: () -> Unit,
     onStatusMessage: (String) -> Unit,
     onOpenCgpa: () -> Unit,
     onOpenPastQuestions: () -> Unit,
     onOpenHostels: () -> Unit,
     onOpenStudentPortal: () -> Unit,
     onOpenMarketplace: () -> Unit,
+    onOpenCampusMap: (locationId: String?, cibtMode: Boolean) -> Unit,
+    onOpenLiveClass: () -> Unit,
+    onOpenELibrary: () -> Unit,
     onOpenProfile: () -> Unit
 ) {
     val colors = AtuTheme.colors
@@ -233,6 +241,25 @@ fun HomeScreen(
             it.courseCode.contains(searchQuery, ignoreCase = true) ||
                 it.courseTitle.contains(searchQuery, ignoreCase = true) ||
                 it.room.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    val matchingLocations = remember(searchQuery) {
+        if (searchQuery.isBlank()) emptyList()
+        else AtuCatalog.campusLocations.filter {
+            it.name.contains(searchQuery, ignoreCase = true) ||
+                it.shortLabel.contains(searchQuery, ignoreCase = true) ||
+                it.category.contains(searchQuery, ignoreCase = true) ||
+                it.roomsAndServices.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    val matchingBooks = remember(searchQuery, uiState.libraryBooks) {
+        if (searchQuery.isBlank()) emptyList()
+        else uiState.libraryBooks.filter {
+            it.title.contains(searchQuery, ignoreCase = true) ||
+                it.courseCode.contains(searchQuery, ignoreCase = true) ||
+                it.authorOrUploader.contains(searchQuery, ignoreCase = true)
         }
     }
 
@@ -351,7 +378,7 @@ fun HomeScreen(
                             color = colors.goldAccent
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        if (matchingCourses.isEmpty() && matchingHostels.isEmpty() && matchingMarket.isEmpty() && matchingPlanner.isEmpty()) {
+                        if (matchingCourses.isEmpty() && matchingHostels.isEmpty() && matchingMarket.isEmpty() && matchingPlanner.isEmpty() && matchingLocations.isEmpty() && matchingBooks.isEmpty()) {
                             Text(
                                 text = "No matching items for \"$searchQuery\".",
                                 style = MaterialTheme.typography.bodySmall,
@@ -359,6 +386,18 @@ fun HomeScreen(
                             )
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                matchingBooks.take(4).forEach { book ->
+                                    SearchResultRow(
+                                        "E-Library • ${book.courseCode}",
+                                        "${book.title} • ${book.authorOrUploader}"
+                                    ) { onOpenELibrary() }
+                                }
+                                matchingLocations.forEach { loc ->
+                                    SearchResultRow(
+                                        "Campus Map • ${loc.shortLabel}",
+                                        "${loc.name} (${loc.distanceLabel})"
+                                    ) { onOpenCampusMap(loc.id, loc.isCibt) }
+                                }
                                 matchingPlanner.forEach { ev ->
                                     val tag = if (ev.entryType == TimetableClassEntity.ENTRY_EXAM) "Exam" else "Deadline"
                                     SearchResultRow(
@@ -559,12 +598,22 @@ fun HomeScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         items(listOf("All", "Exams", "Deadlines")) { tab ->
                             AtuFilterPill(
                                 label = tab,
                                 selected = plannerFilter == tab,
                                 onClick = { plannerFilter = tab }
+                            )
+                        }
+                        item {
+                            AtuFilterPill(
+                                label = "Test 15m Alert",
+                                selected = false,
+                                onClick = { runWithNotificationPermission { onSendTestExamAlert() } }
                             )
                         }
                     }
@@ -820,6 +869,33 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         HomeFeatureTile(
+                            title = "Live Class",
+                            subtitle = "Jitsi Lecture Room",
+                            icon = Icons.Filled.VideoCall,
+                            tint = colors.blue,
+                            bg = colors.blueContainer,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_live_class_tile"),
+                            onClick = onOpenLiveClass
+                        )
+                        HomeFeatureTile(
+                            title = "E-Library",
+                            subtitle = "${uiState.libraryBooks.size} Books & Notes",
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            tint = colors.gold,
+                            bg = colors.goldContainer,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_elibrary_tile"),
+                            onClick = onOpenELibrary
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        HomeFeatureTile(
                             title = "Past Questions",
                             subtitle = "Course PDFs",
                             icon = Icons.Filled.Description,
@@ -837,6 +913,78 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f),
                             onClick = onOpenHostels
                         )
+                    }
+                    AtuSurfaceCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_campus_map_card"),
+                        borderColor = colors.blue.copy(alpha = 0.55f),
+                        onClick = { onOpenCampusMap("loc_library", false) }
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                AtuIconCircle(
+                                    icon = Icons.Filled.Map,
+                                    tint = colors.blue,
+                                    backgroundColor = colors.blueContainer,
+                                    sizeDp = 46
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Campus Map & CIBT Guide",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = "Locate Library, Lecture Halls, Admin & CIBT Adabraka route",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = { onOpenCampusMap("loc_library", false) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .testTag("home_explore_atu_map_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.blue,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("ATU Map", fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { onOpenCampusMap("loc_cibt", true) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .testTag("home_way_to_cibt_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.gold)
+                                ) {
+                                    Icon(
+                                        Icons.Filled.DirectionsBus,
+                                        contentDescription = null,
+                                        tint = colors.goldAccent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Way to CIBT", color = colors.goldAccent, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1025,7 +1173,7 @@ private fun AddSemesterEventDialog(
     var timeSlot by remember { mutableStateOf("09:00 AM") }
     var location by remember { mutableStateOf("") }
     var reminderEnabled by remember { mutableStateOf(true) }
-    var leadMinutes by remember { mutableIntStateOf(1440) }
+    var leadMinutes by remember { mutableIntStateOf(15) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     val formattedDate = remember(selectedDateMillis) {
@@ -1136,7 +1284,7 @@ private fun AddSemesterEventDialog(
                     label = { Text(if (entryType == TimetableClassEntity.ENTRY_EXAM) "Venue / Hall" else "Submission Portal / Room") },
                     placeholder = {
                         Text(
-                            if (entryType == TimetableClassEntity.ENTRY_EXAM) "Main Auditorium" else "VClass Portal",
+                            if (entryType == TimetableClassEntity.ENTRY_EXAM) "Main Auditorium" else "ATU ONE Portal",
                             color = colors.textMuted
                         )
                     },
@@ -1164,20 +1312,27 @@ private fun AddSemesterEventDialog(
                 }
 
                 if (reminderEnabled) {
-                    Row(
+                    Text(
+                        text = "Alert Timing (always includes 15m alert)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textSecondary
+                    )
+                    LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(
-                            30 to "30m",
-                            120 to "2 hrs",
-                            1440 to "1 day"
-                        ).forEach { (mins, label) ->
+                        items(
+                            listOf(
+                                15 to "15 mins",
+                                30 to "30 mins",
+                                120 to "2 hrs",
+                                1440 to "1 day"
+                            )
+                        ) { (mins, label) ->
                             AtuFilterPill(
                                 label = label,
                                 selected = leadMinutes == mins,
-                                onClick = { leadMinutes = mins },
-                                modifier = Modifier.weight(1f)
+                                onClick = { leadMinutes = mins }
                             )
                         }
                     }
@@ -1187,13 +1342,14 @@ private fun AddSemesterEventDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    val combinedMillis = combineDateAndTimeSlot(selectedDateMillis, timeSlot)
                     onConfirm(
                         entryType,
                         dayOfWeek,
                         courseCode,
                         title,
                         formattedDate,
-                        selectedDateMillis,
+                        combinedMillis,
                         timeSlot,
                         location,
                         reminderEnabled,
@@ -1239,6 +1395,18 @@ private fun AddSemesterEventDialog(
             DatePicker(state = datePickerState)
         }
     }
+}
+
+private fun combineDateAndTimeSlot(dateMillis: Long, timeSlot: String): Long {
+    val (hour, minute) = AtuCatalog.parseStartTime(timeSlot)
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = dateMillis
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, minute)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return cal.timeInMillis
 }
 
 private fun utcMillisToLocalNoon(utcMillis: Long): Long {

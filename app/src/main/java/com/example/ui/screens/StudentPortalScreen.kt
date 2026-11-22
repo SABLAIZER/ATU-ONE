@@ -32,9 +32,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -86,6 +86,14 @@ fun StudentPortalScreen(
     var hasError by remember { mutableStateOf(false) }
     var currentLoadedUrl by remember { mutableStateOf(uiState.activePortalUrl) }
 
+    val openInExternalBrowser: (String) -> Unit = { urlToOpen ->
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(urlToOpen))
+        val ok = runCatching { context.startActivity(intent) }.isSuccess
+        if (ok) {
+            onCopyFeedback("Opening in browser…")
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -96,10 +104,7 @@ fun StudentPortalScreen(
             onBack = onBack,
             trailingAction = {
                 IconButton(
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(currentLoadedUrl))
-                        runCatching { context.startActivity(intent) }
-                    },
+                    onClick = { openInExternalBrowser(currentLoadedUrl) },
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
@@ -260,6 +265,21 @@ fun StudentPortalScreen(
                         settings.displayZoomControls = false
 
                         webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                val targetUrl = request?.url?.toString().orEmpty()
+                                val host = request?.url?.host.orEmpty().lowercase()
+                                val isAtuInternal = host.endsWith("atu.edu.gh")
+                                return if (targetUrl.isNotBlank() && !isAtuInternal) {
+                                    openInExternalBrowser(targetUrl)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+
                             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                 isLoading = true
                                 hasError = false
@@ -279,6 +299,7 @@ fun StudentPortalScreen(
                                 if (request?.isForMainFrame == true) {
                                     isLoading = false
                                     hasError = true
+                                    openInExternalBrowser(currentLoadedUrl)
                                 }
                             }
                         }
@@ -311,42 +332,39 @@ fun StudentPortalScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.WifiOff,
+                            imageVector = Icons.Filled.Language,
                             contentDescription = null,
                             tint = colors.gold,
                             modifier = Modifier.size(56.dp)
                         )
                         Text(
-                            text = "Unable to Reach ${uiState.activePortalTitle}",
+                            text = "Continue ${uiState.activePortalTitle} in Browser",
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.textPrimary
                         )
                         Text(
-                            text = "Check your internet connection or tap Retry. You can still use CGPA Calculator, Past Questions, Hostel Finder & Wallet offline.",
+                            text = "This portal page opens best in your device browser. Tap Open Browser below or reload inside the app.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Button(
-                                onClick = {
-                                    hasError = false
-                                    webViewRef?.loadUrl(uiState.activePortalUrl)
-                                },
+                                onClick = { openInExternalBrowser(uiState.activePortalUrl) },
                                 colors = ButtonDefaults.buttonColors(containerColor = colors.blue, contentColor = Color.White)
                             ) {
-                                Text("Retry")
+                                Text("Open Browser")
                             }
                             Button(
                                 onClick = {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uiState.activePortalUrl))
-                                    runCatching { context.startActivity(intent) }
+                                    hasError = false
+                                    webViewRef?.loadUrl(uiState.activePortalUrl)
                                 },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = colors.goldContainer,
                                     contentColor = colors.goldAccent
                                 )
                             ) {
-                                Text("Open Browser")
+                                Text("Reload Page")
                             }
                         }
                     }

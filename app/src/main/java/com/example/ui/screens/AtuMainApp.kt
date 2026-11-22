@@ -57,6 +57,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.AtuCatalog
 import com.example.ui.AtuUiState
 import com.example.ui.AtuViewModel
 import com.example.ui.AuthFlowStage
@@ -190,6 +191,28 @@ private fun MainShell(
         }
     }
 
+    LaunchedEffect(uiState.pendingNotificationRoute) {
+        val route = uiState.pendingNotificationRoute
+        if (!route.isNullOrBlank()) {
+            when (route) {
+                AtuRoutes.LIVE_CLASS,
+                AtuRoutes.E_LIBRARY,
+                AtuRoutes.CAMPUS_MAP,
+                AtuRoutes.CGPA_CALCULATOR,
+                AtuRoutes.STUDENT_PORTAL,
+                AtuRoutes.MARKETPLACE -> navController.navigate(route) {
+                    launchSingleTop = true
+                }
+                AtuRoutes.HOME,
+                AtuRoutes.TIMETABLE,
+                AtuRoutes.QUESTIONS,
+                AtuRoutes.HOSTEL,
+                AtuRoutes.PROFILE -> navigateToTab(route)
+            }
+            viewModel.consumeNotificationRoute()
+        }
+    }
+
     val navSelectedColor = if (AtuTheme.colors.isDark) AtuTheme.colors.goldAccent else AtuTheme.colors.blue
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -304,12 +327,19 @@ private fun MainShell(
                             onAddPlannerEvent = viewModel::addPlannerEvent,
                             onTogglePlannerReminder = viewModel::togglePlannerReminder,
                             onDeletePlannerEvent = viewModel::deleteTimetableClass,
+                            onSendTestExamAlert = { viewModel.sendTestNotificationAlert(isLiveClass = false) },
                             onStatusMessage = viewModel::showStatus,
                             onOpenCgpa = { navController.navigate(AtuRoutes.CGPA_CALCULATOR) },
                             onOpenPastQuestions = { navigateToTab(AtuRoutes.QUESTIONS) },
                             onOpenHostels = { navigateToTab(AtuRoutes.HOSTEL) },
                             onOpenStudentPortal = { navController.navigate(AtuRoutes.STUDENT_PORTAL) },
                             onOpenMarketplace = { navController.navigate(AtuRoutes.MARKETPLACE) },
+                            onOpenCampusMap = { locId, cibtMode ->
+                                viewModel.focusCampusMap(locId, cibtMode)
+                                navController.navigate(AtuRoutes.CAMPUS_MAP)
+                            },
+                            onOpenLiveClass = { navController.navigate(AtuRoutes.LIVE_CLASS) },
+                            onOpenELibrary = { navController.navigate(AtuRoutes.E_LIBRARY) },
                             onOpenProfile = { navigateToTab(AtuRoutes.PROFILE) }
                         )
                     }
@@ -322,6 +352,14 @@ private fun MainShell(
                             onSelectDay = viewModel::selectTimetableDay,
                             onAddClass = viewModel::addTimetableClass,
                             onToggleReminder = viewModel::togglePlannerReminder,
+                            onOpenLocationOnMap = { room ->
+                                val match = AtuCatalog.findCampusLocationForRoom(room)
+                                viewModel.focusCampusMap(
+                                    locationId = match?.id ?: "loc_library",
+                                    cibtMode = match?.isCibt == true
+                                )
+                                navController.navigate(AtuRoutes.CAMPUS_MAP)
+                            },
                             onDeleteClass = viewModel::deleteTimetableClass
                         )
                     }
@@ -377,6 +415,8 @@ private fun MainShell(
                             uiState = uiState,
                             onPayFeeInstallment = viewModel::payFeeInstallment,
                             onOpenLiveSipWebPortal = { navController.navigate(AtuRoutes.SIP_WEB_PORTAL) },
+                            onOpenLiveClass = { navController.navigate(AtuRoutes.LIVE_CLASS) },
+                            onOpenELibrary = { navController.navigate(AtuRoutes.E_LIBRARY) },
                             onBack = { navController.popBackStack() }
                         )
                     }
@@ -394,6 +434,42 @@ private fun MainShell(
                         MarketplaceScreen(
                             uiState = uiState,
                             onAddItem = viewModel::addMarketplaceItem,
+                            onStatusMessage = viewModel::showStatus,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(AtuRoutes.CAMPUS_MAP) {
+                        CampusMapScreen(
+                            uiState = uiState,
+                            onStatusMessage = viewModel::showStatus,
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(AtuRoutes.LIVE_CLASS) {
+                        LiveClassScreen(
+                            uiState = uiState,
+                            onStartOrJoinRoom = viewModel::startOrJoinLiveClass,
+                            onLeaveClass = viewModel::leaveLiveClass,
+                            onToggleGlobalNotifications = viewModel::setNotificationsEnabled,
+                            onToggleLiveClassAlert = viewModel::toggleLiveClassAlert,
+                            onScheduleLiveClassAlert = viewModel::scheduleCustomLiveClassAlert,
+                            onSendTestLiveAlert = { viewModel.sendTestNotificationAlert(isLiveClass = true) },
+                            onStatusMessage = viewModel::showStatus,
+                            onBack = {
+                                viewModel.leaveLiveClass()
+                                navController.popBackStack()
+                            }
+                        )
+                    }
+
+                    composable(AtuRoutes.E_LIBRARY) {
+                        ELibraryScreen(
+                            uiState = uiState,
+                            onToggleSaveBook = viewModel::toggleBookSaved,
+                            onDownloadBook = viewModel::downloadLibraryBook,
+                            onUploadBook = viewModel::uploadLibraryBook,
                             onStatusMessage = viewModel::showStatus,
                             onBack = { navController.popBackStack() }
                         )

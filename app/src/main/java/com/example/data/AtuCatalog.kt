@@ -67,6 +67,55 @@ data class PortalShortcut(
     val url: String
 )
 
+data class CampusLocation(
+    val id: String,
+    val name: String,
+    val shortLabel: String,
+    val category: String,
+    val isCibt: Boolean = false,
+    val mapX: Float,
+    val mapY: Float,
+    val latitude: Double,
+    val longitude: Double,
+    val walkMinutesFromGate: Int,
+    val distanceLabel: String,
+    val openHours: String,
+    val roomsAndServices: String,
+    val directionsSummary: String,
+    val stepsFromGate: List<String>
+)
+
+data class CibtTransitOption(
+    val id: String,
+    val mode: String,
+    val durationLabel: String,
+    val costLabel: String,
+    val routeSummary: String,
+    val steps: List<String>
+)
+
+enum class LiveClassStatus {
+    LIVE_NOW,
+    UPCOMING,
+    ENDED
+}
+
+data class LiveClassScheduleItem(
+    val id: String,
+    val courseCode: String,
+    val courseTitle: String,
+    val timeLabel: String,
+    val lecturer: String,
+    val level: String,
+    val roomName: String,
+    val status: LiveClassStatus,
+    val statusLabel: String,
+    val participantsCount: Int,
+    val startHour: Int = 8,
+    val startMinute: Int = 0,
+    val dayOfWeek: String = ""
+)
+
 object AtuCatalog {
     val weekDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri")
 
@@ -117,9 +166,7 @@ object AtuCatalog {
 
     val portalShortcuts = listOf(
         PortalShortcut("sip", "SIP Portal", "Results, Registration & Fees", "https://icampus.atu.edu.gh"),
-        PortalShortcut("vclass", "Virtual Class", "Course Materials & Quizzes", "https://vclass.atu.edu.gh"),
-        PortalShortcut("main", "ATU Website", "Official University News", "https://atu.edu.gh"),
-        PortalShortcut("library", "E-Library", "Journals & Research Hub", "https://library.atu.edu.gh")
+        PortalShortcut("main", "ATU Website", "Official University News", "https://atu.edu.gh")
     )
 
     val pastQuestionCourses = listOf(
@@ -363,5 +410,706 @@ object AtuCatalog {
             summary = "Extended reading rooms & past question revision sessions with senior tutors.",
             fullDetails = "Present your valid ATU Student ID at the main desk after 9:00 PM. Download past question PDFs ahead of time in the Questions tab."
         )
+    )
+
+    val campusLocations = listOf(
+        CampusLocation(
+            id = "loc_library",
+            name = "ATU Main Library & E-Center",
+            shortLabel = "Library",
+            category = "Library",
+            mapX = 0.42f,
+            mapY = 0.46f,
+            latitude = 5.5538,
+            longitude = -0.2060,
+            walkMinutesFromGate = 2,
+            distanceLabel = "150m from Tudu Gate",
+            openHours = "Mon–Sat • 7:30 AM – 10:00 PM",
+            roomsAndServices = "Main Reading Hall • E-Library Hub • Past Question Reference Desk • Quiet Study Pods",
+            directionsSummary = "Enter through Tudu Main Gate, walk straight past Central Admin courtyard, and turn slightly left before the Computing Labs.",
+            stepsFromGate = listOf(
+                "Enter ATU Tudu Main Gate from Barnes Road.",
+                "Walk north ~90m past the security pavilion and main quad.",
+                "Turn left at the Administration crosswalk — the 2-storey Main Library & E-Center is directly ahead."
+            )
+        ),
+        CampusLocation(
+            id = "loc_ict_labs",
+            name = "Applied Informatics & ICT Labs",
+            shortLabel = "ICT Labs",
+            category = "Lecture Halls",
+            mapX = 0.24f,
+            mapY = 0.26f,
+            latitude = 5.5542,
+            longitude = -0.2064,
+            walkMinutesFromGate = 3,
+            distanceLabel = "230m from Tudu Gate",
+            openHours = "Mon–Fri • 7:00 AM – 8:00 PM",
+            roomsAndServices = "ICT Lab 1 • ICT Lab 2 • ICT Lab 3 • Computing Lab 1 • Informatics Dept Office",
+            directionsSummary = "Follow the main walkway past the Library toward the northwest wing of campus.",
+            stepsFromGate = listOf(
+                "Walk straight past Tudu Main Gate along the central walkway.",
+                "Pass A-Block on your left and continue past the Library courtyard.",
+                "Enter the Applied Informatics block for ICT Labs 1–3 and Computing Lab 1."
+            )
+        ),
+        CampusLocation(
+            id = "loc_a_block",
+            name = "A-Block Lecture Halls",
+            shortLabel = "A-Block",
+            category = "Lecture Halls",
+            mapX = 0.20f,
+            mapY = 0.62f,
+            latitude = 5.5532,
+            longitude = -0.2065,
+            walkMinutesFromGate = 2,
+            distanceLabel = "110m from Tudu Gate",
+            openHours = "Mon–Fri • 7:00 AM – 8:30 PM",
+            roomsAndServices = "A-Block 104 • A-Block 201 • Lecture Rooms 101–210 • General Studies",
+            directionsSummary = "Immediately to the left as you walk past the Tudu Gate security checkpoint.",
+            stepsFromGate = listOf(
+                "Pass through ATU Tudu Main Gate on Barnes Road.",
+                "Take the first paved path on your left after the student walkway.",
+                "A-Block 104 is on the ground floor; A-Block 201 is one flight up."
+            )
+        ),
+        CampusLocation(
+            id = "loc_b_block",
+            name = "B-Block & Lecture Theatre B",
+            shortLabel = "B-Block / LT-B",
+            category = "Lecture Halls",
+            mapX = 0.58f,
+            mapY = 0.24f,
+            latitude = 5.5544,
+            longitude = -0.2055,
+            walkMinutesFromGate = 4,
+            distanceLabel = "260m from Tudu Gate",
+            openHours = "Mon–Fri • 7:00 AM – 8:30 PM",
+            roomsAndServices = "Lecture Theatre B • Room C-12 • Engineering & Applied Maths Wing",
+            directionsSummary = "Head straight past Central Admin and the Library toward the northern engineering quadrangle.",
+            stepsFromGate = listOf(
+                "Start at Tudu Main Gate and walk north along the central concourse.",
+                "Keep Central Admin on your right and the Main Library on your left.",
+                "Continue straight into the B-Block / C-Block wing for Lecture Theatre B and Room C-12."
+            )
+        ),
+        CampusLocation(
+            id = "loc_auditorium",
+            name = "ATU Main Auditorium (Great Hall)",
+            shortLabel = "Auditorium",
+            category = "Lecture Halls",
+            mapX = 0.78f,
+            mapY = 0.34f,
+            latitude = 5.5540,
+            longitude = -0.2049,
+            walkMinutesFromGate = 3,
+            distanceLabel = "210m from Tudu Gate",
+            openHours = "Mon–Sat • 7:30 AM – 9:00 PM",
+            roomsAndServices = "Main Auditorium • Examination Hall • Tech Expo & Matriculation Venue",
+            directionsSummary = "Walk past Central Administration toward the eastern campus plaza.",
+            stepsFromGate = listOf(
+                "Enter from Barnes Road Tudu Gate and bear right toward Central Admin.",
+                "Pass the Administration building on your left.",
+                "Follow the paved plaza up to the ATU Main Auditorium."
+            )
+        ),
+        CampusLocation(
+            id = "loc_admin",
+            name = "Central Administration & Registry",
+            shortLabel = "Central Admin",
+            category = "Admin",
+            mapX = 0.63f,
+            mapY = 0.56f,
+            latitude = 5.5533,
+            longitude = -0.2054,
+            walkMinutesFromGate = 2,
+            distanceLabel = "130m from Tudu Gate",
+            openHours = "Mon–Fri • 8:00 AM – 5:00 PM",
+            roomsAndServices = "Academic Affairs • Admissions & Registry • Student Records • Transcripts Desk",
+            directionsSummary = "Located prominently to the right of the main entrance quadrangle.",
+            stepsFromGate = listOf(
+                "Enter ATU Tudu Main Gate and follow the main avenue ~100m.",
+                "Look right across the central lawns for the Administration complex.",
+                "Ground & 1st floors house Registry, Academic Affairs, and Student Records."
+            )
+        ),
+        CampusLocation(
+            id = "loc_finance",
+            name = "Finance Office & SIP Support Desk",
+            shortLabel = "Finance / SIP",
+            category = "Admin",
+            mapX = 0.75f,
+            mapY = 0.72f,
+            latitude = 5.5529,
+            longitude = -0.2052,
+            walkMinutesFromGate = 2,
+            distanceLabel = "100m from Tudu Gate",
+            openHours = "Mon–Fri • 8:00 AM – 4:30 PM",
+            roomsAndServices = "Tuition Fee Clearance • Student ID Cards • icampus.atu.edu.gh SIP Helpdesk",
+            directionsSummary = "Right next to the eastern gate lane, south of Central Administration.",
+            stepsFromGate = listOf(
+                "From Tudu Main Gate, take the immediate right walkway along the courtyard.",
+                "Continue ~80m past the campus notice boards.",
+                "Enter the Finance & SIP Support Office for fee receipts and portal clearance."
+            )
+        ),
+        CampusLocation(
+            id = "loc_main_gate",
+            name = "ATU Tudu Main Gate (Barnes Rd)",
+            shortLabel = "Main Gate",
+            category = "Campus",
+            mapX = 0.48f,
+            mapY = 0.87f,
+            latitude = 5.5526,
+            longitude = -0.2063,
+            walkMinutesFromGate = 0,
+            distanceLabel = "Campus Entrance • Barnes Rd",
+            openHours = "Open 24/7 • Student ID Check",
+            roomsAndServices = "Main Security Post • Shuttle & Trotro Drop-off • ATU Hall Annex Crosswalk",
+            directionsSummary = "Primary entrance on Barnes Road, Tudu — departure point for ATU buildings and CIBT Campus.",
+            stepsFromGate = listOf(
+                "Main access gate facing Barnes Road in Tudu, Accra.",
+                "Crosswalk leads directly to ATU Hall Annex and Tudu trotro stop."
+            )
+        ),
+        CampusLocation(
+            id = "loc_cibt",
+            name = "CIBT Campus (Adabraka)",
+            shortLabel = "CIBT Campus",
+            category = "CIBT",
+            isCibt = true,
+            mapX = 0.50f,
+            mapY = 0.12f,
+            latitude = 5.5608,
+            longitude = -0.2064,
+            walkMinutesFromGate = 14,
+            distanceLabel = "1.1 km north of ATU Tudu",
+            openHours = "Mon–Sat • 7:30 AM – 8:30 PM",
+            roomsAndServices = "CIBT Overflow Lecture Halls • Seminar Rooms • Business & IT Wings",
+            directionsSummary = "1.1 km north of ATU Main Campus via Barnes Rd → Castle Rd (Adabraka, near Holy Spirit Cathedral).",
+            stepsFromGate = listOf(
+                "Exit ATU Tudu Main Gate onto Barnes Road and head north toward Liberia Road.",
+                "Walk or ride past the Liberia Road / National Theatre roundabout onto Castle Road.",
+                "Continue straight into Adabraka toward Holy Spirit Cathedral.",
+                "CIBT Campus sits right off Castle Road beside the Cathedral precinct."
+            )
+        )
+    )
+
+    val cibtTransitOptions = listOf(
+        CibtTransitOption(
+            id = "cibt_walk",
+            mode = "Walk",
+            durationLabel = "14 mins",
+            costLabel = "Free",
+            routeSummary = "1.1 km • Barnes Rd → Liberia Rd → Castle Rd (Adabraka)",
+            steps = listOf(
+                "Leave ATU Tudu Main Gate and turn north onto Barnes Road.",
+                "Cross Liberia Road at the traffic junction toward the Ridge / Adabraka corridor.",
+                "Follow Castle Road past Holy Spirit Cathedral junction.",
+                "Turn into the CIBT Campus entrance on your left (~14 mins total)."
+            )
+        ),
+        CibtTransitOption(
+            id = "cibt_trotro",
+            mode = "Trotro / Shuttle",
+            durationLabel = "5 mins",
+            costLabel = "~GHS 5",
+            routeSummary = "Barnes Rd Stop → Adabraka / Cathedral Junction",
+            steps = listOf(
+                "Wait at the Tudu Main Gate / Barnes Road roadside stop.",
+                "Board any trotro heading toward Adabraka, Circle, or Accra Technical Ridge route.",
+                "Ask the mate to drop you at 'Holy Spirit Cathedral / Adabraka Junction'.",
+                "Walk 2 minutes from Cathedral Junction into CIBT Campus."
+            )
+        ),
+        CibtTransitOption(
+            id = "cibt_ride",
+            mode = "Bolt / Uber",
+            durationLabel = "4 mins",
+            costLabel = "GHS 18–25",
+            routeSummary = "Direct door-to-door from ATU Tudu Gate to CIBT Adabraka",
+            steps = listOf(
+                "Set pickup point to 'ATU Tudu Main Gate, Barnes Road'.",
+                "Set destination to 'Catholic Institute of Business and Technology (CIBT), Adabraka'.",
+                "Fastest option during afternoon rain or tight 10-minute lecture gaps."
+            )
+        )
+    )
+
+    fun findCampusLocationForRoom(roomOrQuery: String): CampusLocation? {
+        val q = roomOrQuery.trim()
+        if (q.isBlank()) return null
+        return when {
+            q.contains("cibt", ignoreCase = true) -> campusLocations.find { it.id == "loc_cibt" }
+            q.contains("library", ignoreCase = true) -> campusLocations.find { it.id == "loc_library" }
+            q.contains("ict", ignoreCase = true) || q.contains("computing", ignoreCase = true) ->
+                campusLocations.find { it.id == "loc_ict_labs" }
+            q.contains("a-block", ignoreCase = true) -> campusLocations.find { it.id == "loc_a_block" }
+            q.contains("theatre", ignoreCase = true) || q.contains("c-12", ignoreCase = true) || q.contains("b-block", ignoreCase = true) ->
+                campusLocations.find { it.id == "loc_b_block" }
+            q.contains("auditorium", ignoreCase = true) || q.contains("great hall", ignoreCase = true) ->
+                campusLocations.find { it.id == "loc_auditorium" }
+            q.contains("admin", ignoreCase = true) || q.contains("registry", ignoreCase = true) ->
+                campusLocations.find { it.id == "loc_admin" }
+            q.contains("finance", ignoreCase = true) || q.contains("sip", ignoreCase = true) ->
+                campusLocations.find { it.id == "loc_finance" }
+            else -> campusLocations.find {
+                it.name.contains(q, ignoreCase = true) ||
+                    it.shortLabel.contains(q, ignoreCase = true) ||
+                    it.roomsAndServices.contains(q, ignoreCase = true)
+            }
+        }
+    }
+
+    fun generateJitsiRoomName(courseCode: String): String {
+        val cleanCode = courseCode
+            .uppercase()
+            .filter { it.isLetterOrDigit() }
+            .ifBlank { "GENERAL" }
+            .take(10)
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val suffix = (1..4).map { alphabet.random() }.joinToString("")
+        return "ATUONE-$cleanCode-$suffix"
+    }
+
+    fun extractJitsiRoomName(input: String): String {
+        val trimmed = input.trim()
+        if (trimmed.isBlank()) return ""
+        val withoutQuery = trimmed.substringBefore("?").substringBefore("#").trimEnd('/')
+        val rawRoom = if (withoutQuery.contains("meet.jit.si/", ignoreCase = true)) {
+            withoutQuery.substringAfterLast("/")
+        } else {
+            withoutQuery
+        }
+        return rawRoom.replace(Regex("[^A-Za-z0-9_-]"), "")
+    }
+
+    fun jitsiMeetingUrl(roomName: String): String {
+        val clean = extractJitsiRoomName(roomName).ifBlank { "ATUONE-INF101-LIVE" }
+        return "https://meet.jit.si/$clean"
+    }
+
+    fun buildTodayLiveClasses(
+        timetableClasses: List<TimetableClassEntity>,
+        currentHourOfDay: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+    ): List<LiveClassScheduleItem> {
+        val baseSchedule = listOf(
+            Triple("INF101", "Introduction to Computing", 8 to "8:00 AM • Dr. Mensah"),
+            Triple("COMS102", "Communication Skills", 11 to "11:00 AM • Mrs. Abigail Mensah"),
+            Triple("MATH103", "Applied Mathematics I", 14 to "2:00 PM • Mr. Samuel Osei")
+        )
+        val coreItems = baseSchedule.mapIndexed { index, (code, title, hourMeta) ->
+            val startHour = hourMeta.first
+            val (status, label) = when (index) {
+                0 -> when {
+                    currentHourOfDay in 8..10 -> LiveClassStatus.LIVE_NOW to "LIVE NOW - Join"
+                    currentHourOfDay < 8 -> LiveClassStatus.UPCOMING to "Starts in 30 mins"
+                    else -> LiveClassStatus.LIVE_NOW to "LIVE NOW - Join"
+                }
+                1 -> when {
+                    currentHourOfDay in 11..13 -> LiveClassStatus.LIVE_NOW to "LIVE NOW - Join"
+                    currentHourOfDay < 11 -> LiveClassStatus.UPCOMING to "Starts in 30 mins"
+                    else -> LiveClassStatus.UPCOMING to "Starts in 30 mins"
+                }
+                else -> when {
+                    currentHourOfDay < 14 -> LiveClassStatus.UPCOMING to "Starts in 30 mins"
+                    currentHourOfDay in 14..16 -> LiveClassStatus.LIVE_NOW to "LIVE NOW - Join"
+                    else -> LiveClassStatus.ENDED to "Ended"
+                }
+            }
+            LiveClassScheduleItem(
+                id = "live_${code.lowercase()}",
+                courseCode = code,
+                courseTitle = title,
+                timeLabel = hourMeta.second,
+                lecturer = hourMeta.second.substringAfter("• ").trim(),
+                level = "Level 100",
+                roomName = "ATUONE-$code-LIVE",
+                status = status,
+                statusLabel = label,
+                participantsCount = if (status == LiveClassStatus.LIVE_NOW) 34 else if (status == LiveClassStatus.UPCOMING) 12 else 0,
+                startHour = startHour,
+                startMinute = 0,
+                dayOfWeek = ""
+            )
+        }
+
+        val extraClasses = timetableClasses
+            .filter { !it.isPlannerEvent }
+            .filter { cls ->
+                val compact = cls.courseCode.replace(" ", "").uppercase()
+                compact !in setOf("INF101", "COMS102", "MATH103")
+            }
+            .distinctBy { it.courseCode }
+            .take(3)
+            .map { cls ->
+                val compact = cls.courseCode.replace(" ", "").uppercase()
+                val (parsedHour, parsedMinute) = parseStartTime(cls.timeSlot)
+                LiveClassScheduleItem(
+                    id = "live_tt_${cls.id}",
+                    courseCode = compact,
+                    courseTitle = cls.courseTitle,
+                    timeLabel = "${cls.dayOfWeek} • ${cls.timeSlot} • ${cls.lecturer}",
+                    lecturer = cls.lecturer,
+                    level = "Level 100",
+                    roomName = "ATUONE-$compact-2026",
+                    status = LiveClassStatus.UPCOMING,
+                    statusLabel = "Starts in 30 mins",
+                    participantsCount = 15,
+                    startHour = parsedHour,
+                    startMinute = parsedMinute,
+                    dayOfWeek = cls.dayOfWeek
+                )
+            }
+
+        return coreItems + extraClasses
+    }
+
+    fun parseStartTime(timeSlot: String): Pair<Int, Int> {
+        val firstPart = timeSlot.substringBefore("-").trim().uppercase()
+        val match = Regex("""(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?""").find(firstPart)
+            ?: return 9 to 0
+        var hour = match.groupValues[1].toIntOrNull() ?: 9
+        val minute = (match.groupValues[2].toIntOrNull() ?: 0).coerceIn(0, 59)
+        val amPm = match.groupValues[3]
+        when (amPm) {
+            "PM" -> if (hour in 1..11) hour += 12
+            "AM" -> if (hour == 12) hour = 0
+        }
+        return hour.coerceIn(0, 23) to minute
+    }
+
+    fun nextOccurrenceTimestampMillis(
+        dayOfWeek: String,
+        hourOfDay: Int,
+        minute: Int,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long {
+        val cal = java.util.Calendar.getInstance().apply {
+            timeInMillis = nowMillis
+            set(java.util.Calendar.HOUR_OF_DAY, hourOfDay.coerceIn(0, 23))
+            set(java.util.Calendar.MINUTE, minute.coerceIn(0, 59))
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val targetCalendarDay = when (dayOfWeek.trim().lowercase()) {
+            "mon", "monday" -> java.util.Calendar.MONDAY
+            "tue", "tuesday" -> java.util.Calendar.TUESDAY
+            "wed", "wednesday" -> java.util.Calendar.WEDNESDAY
+            "thu", "thursday" -> java.util.Calendar.THURSDAY
+            "fri", "friday" -> java.util.Calendar.FRIDAY
+            else -> null
+        }
+        if (targetCalendarDay != null) {
+            var guard = 0
+            while ((cal.get(java.util.Calendar.DAY_OF_WEEK) != targetCalendarDay || cal.timeInMillis <= nowMillis + 60_000L) && guard < 8) {
+                cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                guard++
+            }
+        } else if (cal.timeInMillis <= nowMillis + 60_000L) {
+            cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        return cal.timeInMillis
+    }
+
+    val libraryCourseCodes = listOf(
+        "INF101", "INF102", "COMS102", "MATH103", "ETE204",
+        "ENG101", "ACC101", "MKT201", "CIV101", "HND", "GEN100", "STORY"
+    )
+
+    val libraryCategories = listOf("Textbooks", "Storybooks", "Lecture Notes", "Projects")
+
+    fun seededLibraryBooks(): List<LibraryBookEntity> {
+        val now = System.currentTimeMillis()
+        return listOf(
+            LibraryBookEntity(
+                id = "book_inf101",
+                title = "INF101 Introduction to Computing",
+                authorOrUploader = "Dr. Mensah",
+                courseCode = "INF101",
+                level = "Level 100",
+                category = "Textbooks",
+                pages = 320,
+                downloads = 418,
+                rating = 4.9,
+                description = "Foundational computing concepts, binary systems, CPU architecture, operating systems, and campus ICT labs for ATU Level 100.",
+                coverColorHex = 0xFF0077CC,
+                samplePagesText = buildSampleBookPages(
+                    title = "INF101 Introduction to Computing",
+                    author = "Dr. Mensah",
+                    chapters = listOf(
+                        "Chapter 1: Foundations of Computing\n\nA computer system combines hardware (CPU, RAM, storage, I/O) with system and application software. In ATU Applied Informatics labs, students master how instructions move through the fetch-decode-execute cycle.",
+                        "Chapter 2: Number Systems & Binary Logic\n\nComputers represent all numbers, text, and media in binary (base 2). Practice converting 11010110₂ to decimal (214) and hexadecimal (D6). Boolean gates (AND, OR, NOT, XOR) form the basis of modern processors.",
+                        "Chapter 3: Operating Systems & Campus Security\n\nOperating systems manage memory, files, and processes. Always protect your ATU SIP portal (icampus.atu.edu.gh) with strong unique passwords and verify HTTPS before signing in."
+                    )
+                ),
+                createdAt = now - 12_000
+            ),
+            LibraryBookEntity(
+                id = "book_percy",
+                title = "Percy Jackson & The Lightening Bolt ⚡️",
+                authorOrUploader = "Rick Riordan",
+                courseCode = "STORY",
+                level = "All Levels",
+                category = "Storybooks",
+                pages = 999,
+                downloads = 612,
+                rating = 4.9,
+                description = "Campus leisure classic following Percy Jackson across quests, friendship, and mythology — unwind after evening labs.",
+                coverColorHex = 0xFF6A3DE8,
+                samplePagesText = buildSampleBookPages(
+                    title = "Percy Jackson & The Lightening Bolt ⚡️",
+                    author = "Rick Riordan",
+                    chapters = listOf(
+                        "Prologue: Look, I Didn't Want to Be a Half-Blood\n\nIf you're reading this because you think you might be one, my advice is: close this book right now. Being a half-blood is dangerous, scary, and gets you chased on field trips.",
+                        "Chapter 1: I Accidentally Vaporize My Pre-Algebra Teacher\n\nUntil sixth grade, strange things seemed to follow Percy everywhere. A museum tour changes everything when Greek myths step off the marble pedestals and into real life.",
+                        "Chapter 2: Three Old Ladies Knit the Socks of Death\n\nOn the ride back from Yancy Academy, Percy realizes Camp Half-Blood awaits—and a stolen lightning bolt must be recovered before the summer solstice."
+                    )
+                ),
+                createdAt = now - 11_000
+            ),
+            LibraryBookEntity(
+                id = "book_coms102",
+                title = "COMS102 Programming in C Notes",
+                authorOrUploader = "Dr. Esi Appiah",
+                courseCode = "COMS102",
+                level = "Level 100",
+                category = "Lecture Notes",
+                pages = 145,
+                downloads = 354,
+                rating = 4.8,
+                description = "Complete Level 100 lecture notes covering C syntax, pointers, arrays, structs, and lab exercises for ATU Computing students.",
+                coverColorHex = 0xFF0A7E64,
+                samplePagesText = buildSampleBookPages(
+                    title = "COMS102 Programming in C Notes",
+                    author = "Dr. Esi Appiah",
+                    chapters = listOf(
+                        "Unit 1: Anatomy of a C Program\n\nEvery C program begins execution inside int main(void). Always include <stdio.h> for printf/scanf, compile with gcc -Wall, and initialize variables before reading them.",
+                        "Unit 2: Loops, Functions & Modularity\n\nUse for-loops for counted iteration and while-loops for sentinel-controlled input. Break large ATU lab tasks into small, testable functions.",
+                        "Unit 3: Pointers & Arrays\n\nAn array name decays to a pointer to its first element. Passing pointers to functions allows in-place updates without copying large structs."
+                    )
+                ),
+                createdAt = now - 10_000
+            ),
+            LibraryBookEntity(
+                id = "book_ete204",
+                title = "ETE204 Circuit Theory",
+                authorOrUploader = "Engr. K. Boateng",
+                courseCode = "ETE204",
+                level = "Level 200",
+                category = "Textbooks",
+                pages = 280,
+                downloads = 265,
+                rating = 4.7,
+                description = "Ohm's & Kirchhoff's laws, Nodal and Mesh analysis, Thevenin/Norton equivalents, and AC phasor circuits.",
+                coverColorHex = 0xFFD97706,
+                samplePagesText = buildSampleBookPages(
+                    title = "ETE204 Circuit Theory",
+                    author = "Engr. K. Boateng",
+                    chapters = listOf(
+                        "Chapter 1: KVL & KCL Fundamentals\n\nKirchhoff's Current Law states that the algebraic sum of currents entering a node equals zero. Kirchhoff's Voltage Law states that the sum of voltages around any closed loop equals zero.",
+                        "Chapter 2: Thevenin & Norton Theorems\n\nAny linear two-terminal network can be simplified to a single voltage source Vth in series with an equivalent resistance Rth.",
+                        "Chapter 3: Sinusoidal Steady-State Analysis\n\nConvert inductors (jωL) and capacitors (1 / jωC) into frequency-domain impedances to solve AC networks algebraically."
+                    )
+                ),
+                createdAt = now - 9_000
+            ),
+            LibraryBookEntity(
+                id = "book_smart_hostel",
+                title = "Final Year Project: Smart Hostel Finder",
+                authorOrUploader = "Kwame Darko (L400)",
+                courseCode = "HND",
+                level = "Level 400",
+                category = "Projects",
+                pages = 96,
+                downloads = 290,
+                rating = 4.9,
+                description = "Capstone HND/BTech project report detailing architecture, Tudu hostel mapping, pricing verification, and Android UI design.",
+                coverColorHex = 0xFF0088CC,
+                samplePagesText = buildSampleBookPages(
+                    title = "Final Year Project: Smart Hostel Finder",
+                    author = "Kwame Darko (L400)",
+                    chapters = listOf(
+                        "Abstract & Problem Statement\n\nFresh ATU students arriving at Tudu struggle to compare semester prices, walking distance, and verified caretaker contacts. Smart Hostel Finder centralizes verified hostels near Barnes Road.",
+                        "Chapter 3: System Architecture\n\nBuilt using Kotlin, Jetpack Compose, and Room persistence with direct WhatsApp and dialer intents for instant caretaker outreach.",
+                        "Chapter 5: Conclusions & Recommendations\n\nPilot testing with 60 ATU Level 100 students reduced hostel search time from 4 days to under 30 minutes."
+                    )
+                ),
+                createdAt = now - 8_000
+            ),
+            LibraryBookEntity(
+                id = "book_handbook",
+                title = "ATU Student Handbook 2025/26",
+                authorOrUploader = "ATU Academic Registry",
+                courseCode = "GEN100",
+                level = "All Levels",
+                category = "Lecture Notes",
+                pages = 84,
+                downloads = 530,
+                rating = 4.9,
+                description = "Official academic regulations, 4.0 GPA classification table, examination rules, SRC guidelines, and student support contacts.",
+                coverColorHex = 0xFF1E3A8A,
+                samplePagesText = buildSampleBookPages(
+                    title = "ATU Student Handbook 2025/26",
+                    author = "ATU Academic Registry",
+                    chapters = listOf(
+                        "Section 1: Academic Grading & Classification\n\nATU uses the 4.0 grading scale: A (4.0), B+ (3.5), B (3.0), C+ (2.5), C (2.0), D+ (1.5), D (1.0), F (0.0). First Class honors begin at 3.60 CGPA.",
+                        "Section 2: Examination Conduct & Attendance\n\nStudents must maintain at least 75% lecture attendance and present a valid ATU Student ID card 15 minutes before exam start.",
+                        "Section 3: Campus Facilities & Offices\n\nCentral Administration, Finance/SIP Helpdesk (icampus.atu.edu.gh), Main Library, and CIBT overflow lecture halls are indexed in the ATU ONE Campus Map."
+                    )
+                ),
+                createdAt = now - 7_000
+            ),
+            LibraryBookEntity(
+                id = "book_inf102",
+                title = "INF102 Data Structures",
+                authorOrUploader = "Dr. A. Mensah",
+                courseCode = "INF102",
+                level = "Level 100",
+                category = "Textbooks",
+                pages = 360,
+                downloads = 389,
+                rating = 4.8,
+                description = "Stacks, queues, linked lists, trees, sorting algorithms, and Big-O complexity explained with step-by-step diagrams.",
+                coverColorHex = 0xFF0284C7,
+                samplePagesText = buildSampleBookPages(
+                    title = "INF102 Data Structures",
+                    author = "Dr. A. Mensah",
+                    chapters = listOf(
+                        "Chapter 1: Asymptotic Complexity (Big-O)\n\nMeasure algorithm scalability by counting dominant operations: O(1) array lookup, O(log n) binary search, O(n log n) merge sort.",
+                        "Chapter 2: Stacks, Queues & Linked Lists\n\nStacks operate LIFO (Last-In, First-Out) while queues operate FIFO (First-In, First-Out), essential for task schedulers and expression evaluation.",
+                        "Chapter 3: Trees & Graph Traversal\n\nBinary Search Trees preserve sorted order; Breadth-First Search (BFS) finds shortest unweighted paths across campus route graphs."
+                    )
+                ),
+                createdAt = now - 6_000
+            ),
+            LibraryBookEntity(
+                id = "book_eng101",
+                title = "ENG101 Communication Skills Notes",
+                authorOrUploader = "Mrs. Abigail Mensah",
+                courseCode = "ENG101",
+                level = "Level 100",
+                category = "Lecture Notes",
+                pages = 112,
+                downloads = 310,
+                rating = 4.6,
+                description = "Technical report writing, formal memos, subject-verb concord, and presentation skills for ATU engineering & IT students.",
+                coverColorHex = 0xFF0F766E,
+                samplePagesText = buildSampleBookPages(
+                    title = "ENG101 Communication Skills Notes",
+                    author = "Mrs. Abigail Mensah",
+                    chapters = listOf(
+                        "Module 1: Formal Memos & Business Letters\n\nA formal internal memo includes TO, FROM, DATE, SUBJECT, clear objective opening, structured body paragraphs, and actionable closing.",
+                        "Module 2: Concord & Sentence Clarity\n\nEnsure singular subjects take singular verbs even when separated by prepositional phrases such as 'A list of courses is posted on SIP.'",
+                        "Module 3: Technical Report Structure\n\nOrganize project reports with Title Page, Abstract, Table of Contents, Introduction, Methodology, Findings, and References."
+                    )
+                ),
+                createdAt = now - 5_000
+            ),
+            LibraryBookEntity(
+                id = "book_acc101",
+                title = "ACC101 Accounting Past Questions",
+                authorOrUploader = "Dept. of Accountancy",
+                courseCode = "ACC101",
+                level = "Level 100",
+                category = "Lecture Notes",
+                pages = 138,
+                downloads = 276,
+                rating = 4.7,
+                description = "Solved financial accounting past exam questions covering double-entry ledgers, trial balances, and income statements.",
+                coverColorHex = 0xFF9333EA,
+                samplePagesText = buildSampleBookPages(
+                    title = "ACC101 Accounting Past Questions",
+                    author = "Dept. of Accountancy",
+                    chapters = listOf(
+                        "2025 Past Paper: Double-Entry & Trial Balance\n\nEvery debit entry has a corresponding credit entry: Assets = Liabilities + Equity. Practice balancing cash books and bank reconciliation statements.",
+                        "2024 Past Paper: Statement of Profit or Loss\n\nCompute Gross Profit = Net Sales - Cost of Goods Sold, then deduct operating expenses to determine Net Profit for the fiscal period."
+                    )
+                ),
+                createdAt = now - 4_000
+            ),
+            LibraryBookEntity(
+                id = "book_mkt201",
+                title = "MKT201 Marketing Textbook",
+                authorOrUploader = "Prof. Nana Ama Osei",
+                courseCode = "MKT201",
+                level = "Level 200",
+                category = "Textbooks",
+                pages = 294,
+                downloads = 198,
+                rating = 4.6,
+                description = "Marketing mix (4Ps/7Ps), Ghanaian consumer behavior, digital branding, and SME market research case studies.",
+                coverColorHex = 0xFFE11D48,
+                samplePagesText = buildSampleBookPages(
+                    title = "MKT201 Marketing Textbook",
+                    author = "Prof. Nana Ama Osei",
+                    chapters = listOf(
+                        "Chapter 1: Core Marketing Concepts\n\nMarketing delivers value by understanding customer needs, segmenting target markets, and positioning products clearly.",
+                        "Chapter 2: Digital Channels & Ghanaian SMEs\n\nCombine WhatsApp Business catalogs, mobile money convenience, and campus word-of-mouth to scale student-led ventures."
+                    )
+                ),
+                createdAt = now - 3_000
+            ),
+            LibraryBookEntity(
+                id = "book_civ101",
+                title = "CIV101 Building Technology Notes",
+                authorOrUploader = "Engr. T. Aryee",
+                courseCode = "CIV101",
+                level = "Level 100",
+                category = "Lecture Notes",
+                pages = 164,
+                downloads = 224,
+                rating = 4.7,
+                description = "Site preparation, concrete mix ratios, foundation types, masonry bonding, and Ghana building safety standards.",
+                coverColorHex = 0xFFB45309,
+                samplePagesText = buildSampleBookPages(
+                    title = "CIV101 Building Technology Notes",
+                    author = "Engr. T. Aryee",
+                    chapters = listOf(
+                        "Topic 1: Site Investigation & Foundations\n\nStrip, pad, raft, and pile foundations transfer structural loads safely based on soil bearing capacity.",
+                        "Topic 2: Concrete Technology & Curing\n\nStandard 1:2:4 mix ratios require proper water-cement balance and 7–28 day moist curing for full compressive strength."
+                    )
+                ),
+                createdAt = now - 2_000
+            ),
+            LibraryBookEntity(
+                id = "book_hnd_guide",
+                title = "HND Project Guide 2026",
+                authorOrUploader = "ATU Academic Board",
+                courseCode = "HND",
+                level = "Level 300",
+                category = "Projects",
+                pages = 72,
+                downloads = 445,
+                rating = 4.9,
+                description = "Official ATU 2026 proposal template, supervisor defense checklist, APA/IEEE referencing, and formatting rules.",
+                coverColorHex = 0xFF2563EB,
+                samplePagesText = buildSampleBookPages(
+                    title = "HND Project Guide 2026",
+                    author = "ATU Academic Board",
+                    chapters = listOf(
+                        "Part 1: Proposal Approval Workflow\n\nSubmit a 3-page synopsis covering Background, Problem Statement, Objectives, Scope, and Methodology before Week 4.",
+                        "Part 2: Formatting & Viva Defense Tips\n\nUse 12pt Times New Roman or clean sans-serif, 1.5 line spacing, numbered figures/tables, and prepare a 7-minute live demo."
+                    )
+                ),
+                createdAt = now - 1_000
+            )
+        )
+    }
+
+    private fun buildSampleBookPages(
+        title: String,
+        author: String,
+        chapters: List<String>
+    ): String {
+        val cover = "$title\nBy $author\n\nAccra Technical University — ATU ONE E-Library\nVerified Academic & Campus Edition"
+        return (listOf(cover) + chapters).joinToString("|||PAGE|||")
+    }
+
+    fun seededLeaderboard(): List<UploaderLeaderboardEntity> = listOf(
+        UploaderLeaderboardEntity("01241108B", "Kofi Asante", booksUploaded = 5, points = 250),
+        UploaderLeaderboardEntity("01252044B", "Akua Adjei", booksUploaded = 4, points = 200),
+        UploaderLeaderboardEntity("01253910B", "Daniel Tetteh", booksUploaded = 3, points = 150)
     )
 }

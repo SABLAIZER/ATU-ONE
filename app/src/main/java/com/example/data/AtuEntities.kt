@@ -61,7 +61,7 @@ data class TimetableClassEntity(
     val eventDateLabel: String = "",
     val eventTimestampMillis: Long = 0L,
     val reminderEnabled: Boolean = false,
-    val reminderLeadMinutes: Int = 1440,
+    val reminderLeadMinutes: Int = 15,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     val isPlannerEvent: Boolean
@@ -85,4 +85,34 @@ data class MarketplaceItemEntity(
     val whatsappNumber: String,
     val description: String,
     val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "library_books")
+data class LibraryBookEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val authorOrUploader: String,
+    val courseCode: String,
+    val level: String,
+    val category: String,
+    val pages: Int,
+    val downloads: Int,
+    val rating: Double,
+    val description: String,
+    val coverColorHex: Long,
+    val isSaved: Boolean = false,
+    val isDownloaded: Boolean = false,
+    val pdfUri: String = "",
+    val driveLink: String = "",
+    val samplePagesText: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "library_leaderboard")
+data class UploaderLeaderboardEntity(
+    @PrimaryKey val studentId: String,
+    val studentName: String,
+    val booksUploaded: Int,
+    val points: Int,
+    val updatedAt: Long = System.currentTimeMillis()
 )

@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -28,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
@@ -41,6 +47,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,12 +74,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.ui.AtuUiState
 import com.example.ui.components.AtuBadge
@@ -91,6 +100,8 @@ fun StudentPortalSummaryScreen(
     uiState: AtuUiState,
     onPayFeeInstallment: (Double) -> Unit,
     onOpenLiveSipWebPortal: () -> Unit,
+    onOpenLiveClass: () -> Unit,
+    onOpenELibrary: () -> Unit,
     onBack: () -> Unit
 ) {
     val colors = AtuTheme.colors
@@ -263,7 +274,7 @@ fun StudentPortalSummaryScreen(
                                     color = colors.textPrimary
                                 )
                                 Text(
-                                    text = "Access icampus.atu.edu.gh, Virtual Class & E-Library online",
+                                    text = "Access official icampus.atu.edu.gh & atu.edu.gh online",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary
                                 )
@@ -273,6 +284,34 @@ fun StudentPortalSummaryScreen(
                                 contentDescription = "Launch online SIP",
                                 tint = colors.gold
                             )
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        AtuSurfaceCard(
+                            modifier = Modifier.weight(1f),
+                            borderColor = colors.blue.copy(alpha = 0.5f),
+                            onClick = onOpenLiveClass
+                        ) {
+                            AtuIconCircle(Icons.Filled.VideoCall, colors.blue, colors.blueContainer, 40)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("ATU Live Class", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                            Text("Jitsi Virtual Lectures", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        }
+                        AtuSurfaceCard(
+                            modifier = Modifier.weight(1f),
+                            borderColor = colors.gold.copy(alpha = 0.5f),
+                            onClick = onOpenELibrary
+                        ) {
+                            AtuIconCircle(Icons.AutoMirrored.Filled.MenuBook, colors.gold, colors.goldContainer, 40)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("ATU E-Library", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                            Text("Books, Notes & PDFs", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                         }
                     }
                 }
@@ -376,9 +415,16 @@ fun ProfileScreen(
     onSignOut: () -> Unit
 ) {
     val colors = AtuTheme.colors
+    val context = LocalContext.current
     var showTopUpDialog by remember { mutableStateOf(false) }
     var showWithdrawDialog by remember { mutableStateOf(false) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        onToggleNotifications(true)
+    }
 
     LaunchedEffect(scrollResetTick) {
         if (scrollResetTick > 0) {
@@ -718,14 +764,22 @@ fun ProfileScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(Icons.Filled.Notifications, contentDescription = null, tint = colors.gold)
-                            Column {
-                                Text("Campus Notifications", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
-                                Text("Class alerts, SIP deadlines & notices", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("15-Min Class & Exam Alerts", style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                                Text("Notifies 15 mins before live classes & exams", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                             }
                         }
                         Switch(
                             checked = uiState.session.notificationsEnabled,
-                            onCheckedChange = onToggleNotifications,
+                            onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onToggleNotifications(enabled)
+                                }
+                            },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = AtuNavyDeep,
                                 checkedTrackColor = colors.gold
