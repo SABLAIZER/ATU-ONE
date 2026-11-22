@@ -1,0 +1,16 @@
+package com.example.ui.navigation
+
+object AtuRoutes {
+    // 5 Bottom Navigation Tabs
+    const val HOME = "home"
+    const val TIMETABLE = "timetable"
+    const val QUESTIONS = "questions"
+    const val HOSTEL = "hostel"
+    const val PROFILE = "profile"
+
+    // Dedicated Feature Screens
+    const val CGPA_CALCULATOR = "cgpa_calculator"
+    const val STUDENT_PORTAL = "student_portal"
+    const val MARKETPLACE = "marketplace"
+    const val SIP_WEB_PORTAL = "sip_web_portal"
+}

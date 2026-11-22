@@ -1,0 +1,6 @@
+{
+  "name": "ATU ONE",
+  "description": "All-in-one campus companion for Accra Technical University students: CGPA calculator, Student Portal access, past questions, hostel & chop finder, skill-swap, campus news, and wallet.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

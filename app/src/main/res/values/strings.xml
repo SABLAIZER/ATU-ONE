@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">ATU ONE</string>
+    <string name="university_full_name">Accra Technical University</string>
+    <string name="loading_label">Loading…</string>
+    <string name="onboarding_title">Welcome to ATU ONE</string>
+    <string name="onboarding_subtitle">Your all-in-one campus companion for academics, timetable, past questions, hostels &amp; marketplace</string>
+    <string name="get_started">Get Started</string>
+    <string name="login">Login</string>
+    <string name="terms_notice">By continuing, you agree to our Terms &amp; Privacy Policy</string>
+    <string name="sign_up_title">Create ATU Account</string>
+    <string name="sign_up_subtitle">Register with your ATU Email, Phone Number, Student ID, and Password</string>
+    <string name="sign_up_cta">Create Student Account</string>
+    <string name="auth_tab_sign_up">Sign Up</string>
+    <string name="auth_tab_sign_in">Sign In</string>
+    <string name="sign_in_title">ATU Student Sign In</string>
+    <string name="sign_in_subtitle">Sign in with your Student ID and the password you created</string>
+    <string name="email_label">ATU Email</string>
+    <string name="email_placeholder">emmanuel.owusu@atu.edu.gh</string>
+    <string name="phone_label">Phone Number</string>
+    <string name="phone_placeholder">024 123 4567</string>
+    <string name="student_id_label">Student ID</string>
+    <string name="student_id_placeholder">01264012B</string>
+    <string name="password_label">Password</string>
+    <string name="password_placeholder">At least 6 characters</string>
+    <string name="remember_me">Remember me</string>
+    <string name="sign_in_cta">Sign In to ATU ONE</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_timetable">Timetable</string>
+    <string name="nav_questions">Questions</string>
+    <string name="nav_hostel">Hostel</string>
+    <string name="nav_profile">Profile</string>
+</resources>
