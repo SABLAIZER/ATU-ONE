@@ -32,8 +32,11 @@ object AtuNotificationService {
     const val ALERT_LEAD_MINUTES = 15
     const val CHANNEL_LIVE_CLASS_ALERTS = "atu_live_class_alerts"
     const val CHANNEL_EXAM_ALERTS = SemesterReminderReceiver.CHANNEL_ID
+    const val CHANNEL_CAMPUS_NEWS = "atu_campus_news_alerts"
+    const val CHANNEL_DEADLINE_ALERTS = "atu_deadline_alerts"
 
     const val EXTRA_TARGET_ROUTE = "extra_target_route"
+    const val EXTRA_FCM_ROUTE = "route"
     const val EXTRA_ALERT_TITLE = "extra_alert_title"
     const val EXTRA_ALERT_BODY = "extra_alert_body"
     const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
@@ -55,7 +58,82 @@ object AtuNotificationService {
                 }
                 manager.createNotificationChannel(liveChannel)
             }
+            if (manager.getNotificationChannel(CHANNEL_CAMPUS_NEWS) == null) {
+                val newsChannel = NotificationChannel(
+                    CHANNEL_CAMPUS_NEWS,
+                    "Campus News & Notices",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Important ATU campus announcements, events, and SRC updates"
+                    enableVibration(true)
+                }
+                manager.createNotificationChannel(newsChannel)
+            }
+            if (manager.getNotificationChannel(CHANNEL_DEADLINE_ALERTS) == null) {
+                val deadlineChannel = NotificationChannel(
+                    CHANNEL_DEADLINE_ALERTS,
+                    "Academic & Fee Deadlines",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Urgent registration, fee payment, exam, and assignment deadline alerts"
+                    enableVibration(true)
+                }
+                manager.createNotificationChannel(deadlineChannel)
+            }
         }
+    }
+
+    fun resolveAllowedRoute(rawRoute: String?, fallback: String = AtuRoutes.HOME): String {
+        val candidate = rawRoute?.trim()?.lowercase().orEmpty()
+        return when (candidate) {
+            AtuRoutes.HOME,
+            AtuRoutes.TIMETABLE,
+            AtuRoutes.QUESTIONS,
+            AtuRoutes.HOSTEL,
+            AtuRoutes.PROFILE,
+            AtuRoutes.CGPA_CALCULATOR,
+            AtuRoutes.STUDENT_PORTAL,
+            AtuRoutes.CAMPUS_MAP,
+            AtuRoutes.LIVE_CLASS,
+            AtuRoutes.E_LIBRARY -> candidate
+            else -> fallback
+        }
+    }
+
+    fun normalizeCourseCode(raw: String): String =
+        raw.uppercase().filter { it.isLetterOrDigit() }
+
+    /**
+     * Determines whether a Firestore alert should be delivered to a specific student.
+     * - audienceScope == "ALL" -> always delivered to all students.
+     * - audienceScope == "CLASS" -> delivered only if the student matches the course code
+     *   (from their enrolled courses or timetable) OR matches targetProgram + targetLevel.
+     */
+    fun shouldDeliverAlertToStudent(
+        audienceScope: String,
+        courseCode: String,
+        targetProgram: String,
+        targetLevel: String,
+        studentProgram: String,
+        studentLevel: String,
+        studentCourseCodes: Collection<String>
+    ): Boolean {
+        if (!audienceScope.equals("CLASS", ignoreCase = true)) return true
+        val normTargetCourse = normalizeCourseCode(courseCode)
+        val normalizedStudentCourses = studentCourseCodes.map { normalizeCourseCode(it) }.filter { it.isNotBlank() }
+        if (normTargetCourse.isNotBlank() && normalizedStudentCourses.any { it == normTargetCourse || it.contains(normTargetCourse) || normTargetCourse.contains(it) }) {
+            return true
+        }
+        val cleanTargetProg = targetProgram.trim()
+        val cleanTargetLvl = targetLevel.trim()
+        val programMatches = cleanTargetProg.isBlank() ||
+            studentProgram.equals(cleanTargetProg, ignoreCase = true) ||
+            studentProgram.contains(cleanTargetProg, ignoreCase = true) ||
+            cleanTargetProg.contains(studentProgram.substringAfterLast("(").substringBefore(")").ifBlank { studentProgram }, ignoreCase = true)
+        val levelMatches = cleanTargetLvl.isBlank() ||
+            studentLevel.equals(cleanTargetLvl, ignoreCase = true) ||
+            studentLevel.filter { it.isDigit() } == cleanTargetLvl.filter { it.isDigit() }
+        return (cleanTargetProg.isNotBlank() || cleanTargetLvl.isNotBlank()) && programMatches && levelMatches
     }
 
     fun computeAlertTriggerMillis(
@@ -201,11 +279,34 @@ object AtuNotificationService {
             builder.addAction(0, "Join Live Class", contentPendingIntent)
         } else if (targetRoute == AtuRoutes.TIMETABLE) {
             builder.addAction(0, "View Timetable", contentPendingIntent)
+        } else if (targetRoute == AtuRoutes.HOME) {
+            builder.addAction(0, "View Notice", contentPendingIntent)
         }
 
         runCatching {
             NotificationManagerCompat.from(context).notify(notificationId, builder.build())
         }
+    }
+
+    fun postCampusAlertNotification(
+        context: Context,
+        title: String,
+        body: String,
+        isDeadline: Boolean,
+        targetRoute: String? = null,
+        notificationId: Int = ((System.currentTimeMillis() and 0x7FFF).toInt() + if (isDeadline) 60_000 else 50_000)
+    ) {
+        val channelId = if (isDeadline) CHANNEL_DEADLINE_ALERTS else CHANNEL_CAMPUS_NEWS
+        val defaultRoute = if (isDeadline) AtuRoutes.TIMETABLE else AtuRoutes.HOME
+        val safeRoute = resolveAllowedRoute(targetRoute, fallback = defaultRoute)
+        postNotification(
+            context = context,
+            notificationId = notificationId,
+            channelId = channelId,
+            title = title.trim().ifBlank { if (isDeadline) "ATU Deadline Alert" else "ATU Campus News" },
+            body = body.trim().ifBlank { "Tap to open ATU ONE for details." },
+            targetRoute = safeRoute
+        )
     }
 
     fun sendImmediateTestAlert(

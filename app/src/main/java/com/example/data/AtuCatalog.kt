@@ -82,7 +82,11 @@ data class CampusLocation(
     val openHours: String,
     val roomsAndServices: String,
     val directionsSummary: String,
-    val stepsFromGate: List<String>
+    val stepsFromGate: List<String>,
+    val hardToFind: Boolean = false,
+    val floorLevel: String = "",
+    val landmarkHint: String = "",
+    val photoUrl: String = ""
 )
 
 data class CibtTransitOption(
@@ -118,6 +122,233 @@ data class LiveClassScheduleItem(
 
 object AtuCatalog {
     val weekDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri")
+    val campusMapCategories = listOf("Block", "Canteen", "Auditorium", "Bank", "Clinic", "CIBT", "Other")
+
+    val atuPrograms = listOf(
+        "BTech Applied Informatics (INF)",
+        "BTech Computer Science (COMS)",
+        "BTech Electrical & Electronic Eng. (ETE)",
+        "HND Computer Science (CS)",
+        "BTech Civil Engineering (CIV)",
+        "BTech Marketing (MKT)",
+        "BTech Accountancy (ACC)",
+        "BTech Mechanical Engineering (ME)",
+        "BTech Fashion Design & Textiles (FDT)"
+    )
+
+    val atuLevels = listOf(
+        "Level 100",
+        "Level 200",
+        "Level 300",
+        "Level 400"
+    )
+
+    fun programShortCode(program: String): String {
+        val paren = Regex("""\(([A-Z]+)\)""").find(program)?.groupValues?.getOrNull(1)
+        if (!paren.isNullOrBlank()) return paren
+        return when {
+            program.contains("Computer Science", ignoreCase = true) -> "COMS"
+            program.contains("Electrical", ignoreCase = true) -> "ETE"
+            program.contains("Civil", ignoreCase = true) -> "CIV"
+            program.contains("Marketing", ignoreCase = true) -> "MKT"
+            program.contains("Account", ignoreCase = true) -> "ACC"
+            program.contains("Mechanical", ignoreCase = true) -> "ME"
+            program.contains("Fashion", ignoreCase = true) -> "FDT"
+            else -> "INF"
+        }
+    }
+
+    fun levelNumPrefix(level: String): Int {
+        return when {
+            level.contains("200") -> 2
+            level.contains("300") -> 3
+            level.contains("400") -> 4
+            else -> 1
+        }
+    }
+
+    fun personalizedTimetableFor(
+        program: String,
+        level: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<TimetableClassEntity> {
+        val dept = programShortCode(program)
+        val lvl = levelNumPrefix(level)
+        val isEngineering = dept in setOf("ETE", "CIV", "ME")
+        val isBusiness = dept in setOf("MKT", "ACC")
+        val isFashion = dept == "FDT"
+
+        val c1 = "$dept ${lvl}01"
+        val c2 = if (isBusiness) "MKT ${lvl}02" else if (isFashion) "FDT ${lvl}02" else "COMS ${lvl}02"
+        val c3 = if (isBusiness) "ACC ${lvl}03" else if (isFashion) "ART ${lvl}03" else "MATH ${lvl}03"
+        val c4 = "$dept ${lvl}04"
+        val c5 = "$dept ${lvl}06"
+        val c6 = "BTECH ${lvl}08"
+
+        val title1 = when (dept) {
+            "ETE" -> "Circuit Theory & Electronics"
+            "CIV" -> "Building Technology & Materials"
+            "ME" -> "Engineering Mechanics"
+            "MKT" -> "Principles of Marketing"
+            "ACC" -> "Financial Accounting"
+            "FDT" -> "Pattern Drafting & Construction"
+            "COMS", "CS" -> "Programming & Algorithms"
+            else -> "Applied Informatics & Computing"
+        }
+        val title2 = when {
+            isBusiness -> "Consumer Behaviour & Strategy"
+            isFashion -> "Textile Science & Weaving"
+            else -> "Structured Programming & Comms"
+        }
+        val title3 = when {
+            isBusiness -> "Business Quantitative Methods"
+            isFashion -> "Creative Studio Illustration"
+            else -> "Applied Mathematics & Logic"
+        }
+        val title4 = when (dept) {
+            "ETE" -> "Digital Logic & Microcontrollers"
+            "CIV" -> "Engineering Surveying & CAD"
+            "ME" -> "Thermodynamics & Fluid Systems"
+            "MKT" -> "Digital Brand Management"
+            "ACC" -> "Cost & Management Accounting"
+            "FDT" -> "Garment Technology Lab"
+            else -> "Database & Systems Design"
+        }
+        val title5 = when {
+            isEngineering -> "Engineering Workshop Practice"
+            isBusiness -> "Enterprise Information Systems"
+            isFashion -> "Apparel Production Studio"
+            else -> "Networks & Operating Systems"
+        }
+
+        val labRoom = when {
+            isEngineering -> "Engineering Lab 1"
+            isBusiness -> "A-Block 204"
+            isFashion -> "Design Studio 2"
+            else -> "ICT Lab 2"
+        }
+
+        return listOf(
+            TimetableClassEntity(
+                dayOfWeek = "Mon",
+                courseCode = c1,
+                courseTitle = title1,
+                timeSlot = "08:00 AM - 10:00 AM",
+                lecturer = "Dr. Kwaku Boateng",
+                room = labRoom,
+                createdAt = nowMillis - 10_000
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Mon",
+                courseCode = c2,
+                courseTitle = title2,
+                timeSlot = "11:00 AM - 01:00 PM",
+                lecturer = "Mrs. Abigail Mensah",
+                room = "A-Block 104",
+                createdAt = nowMillis - 9_000
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Tue",
+                courseCode = c3,
+                courseTitle = title3,
+                timeSlot = "08:30 AM - 10:30 AM",
+                lecturer = "Mr. Samuel Osei",
+                room = "Lecture Theatre B",
+                createdAt = nowMillis - 8_000
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Tue",
+                courseCode = c4,
+                courseTitle = "$title4 (Lab)",
+                timeSlot = "01:30 PM - 03:30 PM",
+                lecturer = "Dr. Esi Appiah",
+                room = labRoom,
+                createdAt = nowMillis - 7_000
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Wed",
+                courseCode = c5,
+                courseTitle = title5,
+                timeSlot = "09:00 AM - 11:00 AM",
+                lecturer = "Mr. Isaac Tetteh",
+                room = if (lvl >= 3) "CIBT Adabraka" else "B-Block 202",
+                createdAt = nowMillis - 6_000
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Wed",
+                courseCode = "LIB ${lvl}00",
+                courseTitle = "Research & Information Literacy",
+                timeSlot = "02:00 PM - 03:30 PM",
+                lecturer = "Ms. Akosua Darko",
+                room = "E-Library Hall",
+                createdAt = nowMillis - 5_000
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Thu",
+                courseCode = c4,
+                courseTitle = title4,
+                timeSlot = "08:00 AM - 10:00 AM",
+                lecturer = "Dr. Esi Appiah",
+                room = "A-Block 201",
+                createdAt = nowMillis - 4_000
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Thu",
+                courseCode = c3,
+                courseTitle = "$title3 Tutorial",
+                timeSlot = "11:30 AM - 01:00 PM",
+                lecturer = "Mr. Samuel Osei",
+                room = "Room C-12",
+                createdAt = nowMillis - 3_000
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Fri",
+                courseCode = c6,
+                courseTitle = "Entrepreneurship & Innovation",
+                timeSlot = "09:00 AM - 11:00 AM",
+                lecturer = "Dr. Nana Yaw Frimpong",
+                room = "Main Auditorium",
+                createdAt = nowMillis - 2_000
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Fri",
+                courseCode = c1,
+                courseTitle = "$dept Seminar (${level})",
+                timeSlot = "01:00 PM - 02:30 PM",
+                lecturer = "Dr. Kwaku Boateng",
+                room = labRoom,
+                createdAt = nowMillis - 1_000
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Wed",
+                courseCode = c4,
+                courseTitle = "$dept ${level} Semester Project",
+                timeSlot = "11:59 PM",
+                lecturer = "Project Deadline",
+                room = "ATU ONE Submission",
+                entryType = TimetableClassEntity.ENTRY_DEADLINE,
+                eventDateLabel = "In 6 days",
+                eventTimestampMillis = nowMillis + 6L * 86_400_000L,
+                reminderEnabled = true,
+                reminderLeadMinutes = 15,
+                createdAt = nowMillis - 500
+            ),
+            TimetableClassEntity(
+                dayOfWeek = "Fri",
+                courseCode = c1,
+                courseTitle = "$title1 Exam",
+                timeSlot = "09:00 AM - 11:30 AM",
+                lecturer = "Final Examination",
+                room = "Main Auditorium",
+                entryType = TimetableClassEntity.ENTRY_EXAM,
+                eventDateLabel = "In 14 days",
+                eventTimestampMillis = nowMillis + 14L * 86_400_000L,
+                reminderEnabled = true,
+                reminderLeadMinutes = 15,
+                createdAt = nowMillis - 250
+            )
+        )
+    }
 
     val gradeScale = listOf(
         GradeOption("A", 4.0, "80 - 100% (Excellent)"),
@@ -398,7 +629,7 @@ object AtuCatalog {
             category = "Events",
             dateLabel = "Sat, Nov 28 • 10:00 AM",
             location = "ATU Main Auditorium, Tudu",
-            summary = "Student software demos, hackathon prizes & Accra internship booths.",
+            summary = "Student software showcases, hackathon prizes & Accra internship booths.",
             fullDetails = "Open to all ATU students! Bring your Student ID for free entry, CV reviews, and networking with Ghanaian tech leads."
         ),
         CampusAnnouncement(
@@ -413,6 +644,165 @@ object AtuCatalog {
     )
 
     val campusLocations = listOf(
+        CampusLocation(
+            id = "loc_btech_block",
+            name = "B-Tech Block",
+            shortLabel = "B-Tech",
+            category = "Block",
+            mapX = 0.44f,
+            mapY = 0.38f,
+            latitude = 5.5541,
+            longitude = -0.2059,
+            walkMinutesFromGate = 3,
+            distanceLabel = "190m from Tudu Gate",
+            openHours = "Mon–Sat • 7:00 AM – 9:30 PM",
+            roomsAndServices = "Library and Labs inside",
+            directionsSummary = "Library and Labs inside — head north along the central walkway from Tudu Main Gate.",
+            stepsFromGate = listOf(
+                "Enter ATU Tudu Main Gate from Barnes Road.",
+                "Walk north past Central Admin courtyard.",
+                "Enter B-Tech Block — Library and Labs inside."
+            )
+        ),
+        CampusLocation(
+            id = "loc_k_block",
+            name = "K-Block",
+            shortLabel = "K-Block",
+            category = "Block",
+            mapX = 0.28f,
+            mapY = 0.44f,
+            latitude = 5.5537,
+            longitude = -0.2067,
+            walkMinutesFromGate = 3,
+            distanceLabel = "175m from Tudu Gate",
+            openHours = "Mon–Fri • 7:00 AM – 8:30 PM",
+            roomsAndServices = "K-Block Lecture Rooms • Department Offices",
+            directionsSummary = "Walk past the Main Gate security post and turn left toward the western block corridor.",
+            stepsFromGate = listOf(
+                "Pass through ATU Tudu Main Gate on Barnes Road.",
+                "Bear left along the walkway toward K-Block."
+            ),
+            hardToFind = true,
+            floorLevel = "Ground – 3rd Floor",
+            landmarkHint = "West side walkway across from the central courtyard"
+        ),
+        CampusLocation(
+            id = "loc_n_block",
+            name = "N-Block",
+            shortLabel = "N-Block",
+            category = "Block",
+            mapX = 0.64f,
+            mapY = 0.32f,
+            latitude = 5.5545,
+            longitude = -0.2052,
+            walkMinutesFromGate = 4,
+            distanceLabel = "250m from Tudu Gate",
+            openHours = "Mon–Fri • 7:00 AM – 8:30 PM",
+            roomsAndServices = "N-Block Lecture Halls • Faculty Classrooms",
+            directionsSummary = "Continue straight past Central Admin toward the northern classroom wing.",
+            stepsFromGate = listOf(
+                "Walk north from ATU Tudu Main Gate.",
+                "Pass Central Admin on your right and continue to N-Block."
+            ),
+            hardToFind = true,
+            floorLevel = "Ground – 4th Floor",
+            landmarkHint = "Northern wing just past the Central Quad"
+        ),
+        CampusLocation(
+            id = "loc_canteen",
+            name = "Canteen",
+            shortLabel = "Canteen",
+            category = "Canteen",
+            mapX = 0.36f,
+            mapY = 0.70f,
+            latitude = 5.5531,
+            longitude = -0.2061,
+            walkMinutesFromGate = 2,
+            distanceLabel = "120m from Tudu Gate",
+            openHours = "Mon–Sat • 7:00 AM – 7:00 PM",
+            roomsAndServices = "Student Dining • Local & Continental Meals • Drinks & Snacks",
+            directionsSummary = "Walk in through Tudu Main Gate and head slightly left toward the student dining area.",
+            stepsFromGate = listOf(
+                "Enter ATU Tudu Main Gate on Barnes Road.",
+                "Walk past the main notice board and turn left to the Canteen."
+            )
+        ),
+        CampusLocation(
+            id = "loc_new_auditorium",
+            name = "New Auditorium",
+            shortLabel = "New Aud.",
+            category = "Auditorium",
+            mapX = 0.80f,
+            mapY = 0.28f,
+            latitude = 5.5543,
+            longitude = -0.2047,
+            walkMinutesFromGate = 4,
+            distanceLabel = "270m from Tudu Gate",
+            openHours = "Mon–Sat • 7:30 AM – 9:00 PM",
+            roomsAndServices = "New Auditorium • Major Lectures • Matriculation & Events",
+            directionsSummary = "Follow the eastern campus road past Central Admin up to the New Auditorium plaza.",
+            stepsFromGate = listOf(
+                "Enter ATU Tudu Main Gate and bear right.",
+                "Walk past Central Admin toward the New Auditorium."
+            )
+        ),
+        CampusLocation(
+            id = "loc_old_auditorium",
+            name = "Old Auditorium",
+            shortLabel = "Old Aud.",
+            category = "Auditorium",
+            mapX = 0.72f,
+            mapY = 0.44f,
+            latitude = 5.5536,
+            longitude = -0.2050,
+            walkMinutesFromGate = 3,
+            distanceLabel = "195m from Tudu Gate",
+            openHours = "Mon–Sat • 7:30 AM – 8:30 PM",
+            roomsAndServices = "Old Auditorium • Seminars • Exams & Student Meetings",
+            directionsSummary = "Head right past Central Administration along the paved courtyard.",
+            stepsFromGate = listOf(
+                "Enter ATU Tudu Main Gate and head right past the lawns.",
+                "Old Auditorium sits on the east courtyard beside the admin block."
+            )
+        ),
+        CampusLocation(
+            id = "loc_banks",
+            name = "Banks",
+            shortLabel = "Banks",
+            category = "Bank",
+            mapX = 0.68f,
+            mapY = 0.78f,
+            latitude = 5.5528,
+            longitude = -0.2053,
+            walkMinutesFromGate = 2,
+            distanceLabel = "110m from Tudu Gate",
+            openHours = "Mon–Fri • 8:30 AM – 4:00 PM • ATMs 24/7",
+            roomsAndServices = "Campus Banking Branches • Fee Deposits • ATMs",
+            directionsSummary = "Take the immediate right walkway after entering Tudu Main Gate.",
+            stepsFromGate = listOf(
+                "Pass Tudu Main Gate security checkpoint.",
+                "Turn right along the frontage lane — campus Banks & ATMs are ahead."
+            )
+        ),
+        CampusLocation(
+            id = "loc_clinic",
+            name = "Clinic",
+            shortLabel = "Clinic",
+            category = "Clinic",
+            mapX = 0.22f,
+            mapY = 0.76f,
+            latitude = 5.5529,
+            longitude = -0.2069,
+            walkMinutesFromGate = 2,
+            distanceLabel = "135m from Tudu Gate",
+            openHours = "Mon–Sun • Emergency & Student Health Support",
+            roomsAndServices = "Student Health Clinic • First Aid • Consultation & Pharmacy",
+            directionsSummary = "Walk left from Tudu Main Gate past the notice board toward the campus Clinic.",
+            stepsFromGate = listOf(
+                "Enter ATU Tudu Main Gate from Barnes Road.",
+                "Take the left paved lane toward the western corner to reach the Clinic."
+            )
+        ),
         CampusLocation(
             id = "loc_library",
             name = "ATU Main Library & E-Center",
@@ -1090,7 +1480,7 @@ object AtuCatalog {
                     author = "ATU Academic Board",
                     chapters = listOf(
                         "Part 1: Proposal Approval Workflow\n\nSubmit a 3-page synopsis covering Background, Problem Statement, Objectives, Scope, and Methodology before Week 4.",
-                        "Part 2: Formatting & Viva Defense Tips\n\nUse 12pt Times New Roman or clean sans-serif, 1.5 line spacing, numbered figures/tables, and prepare a 7-minute live demo."
+                        "Part 2: Formatting & Viva Defense Tips\n\nUse 12pt Times New Roman or clean sans-serif, 1.5 line spacing, numbered figures/tables, and prepare a 7-minute live presentation."
                     )
                 ),
                 createdAt = now - 1_000

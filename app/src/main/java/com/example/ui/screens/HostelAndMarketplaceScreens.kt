@@ -34,8 +34,10 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -49,6 +51,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +94,8 @@ fun HostelFinderScreen(
     val colors = AtuTheme.colors
     val context = LocalContext.current
     var selectedFilter by remember { mutableStateOf("All") }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf("Default") }
     var selectedHostel by remember { mutableStateOf<HostelListing?>(null) }
 
     LaunchedEffect(scrollResetTick) {
@@ -100,14 +105,29 @@ fun HostelFinderScreen(
     }
 
     val filters = listOf("All", "Under GHS 2,500", "Near Tudu Gate", "Saved")
-    val filtered = remember(selectedFilter, uiState.bookmarkIds) {
-        AtuCatalog.hostels.filter { h ->
-            when (selectedFilter) {
+    val sortOptions = listOf("Default", "Lowest Price", "Highest Price")
+    val filtered = remember(selectedFilter, searchQuery, sortMode, uiState.bookmarkIds, uiState.hostels) {
+        val sourceHostels = if (uiState.hostels.isNotEmpty()) uiState.hostels else AtuCatalog.hostels
+        val q = searchQuery.trim().lowercase()
+        val matched = sourceHostels.filter { h ->
+            val matchesFilter = when (selectedFilter) {
                 "Under GHS 2,500" -> h.pricePerSemesterGhs < 2500
                 "Near Tudu Gate" -> h.nearTudu
                 "Saved" -> uiState.bookmarkIds.contains(h.id)
                 else -> true
             }
+            val matchesQuery = q.isEmpty() ||
+                h.name.lowercase().contains(q) ||
+                h.address.lowercase().contains(q) ||
+                h.description.lowercase().contains(q) ||
+                h.distanceLabel.lowercase().contains(q) ||
+                h.amenities.any { it.lowercase().contains(q) }
+            matchesFilter && matchesQuery
+        }
+        when (sortMode) {
+            "Lowest Price" -> matched.sortedBy { it.pricePerSemesterGhs }
+            "Highest Price" -> matched.sortedByDescending { it.pricePerSemesterGhs }
+            else -> matched
         }
     }
 
@@ -136,16 +156,62 @@ fun HostelFinderScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(
-                    text = "Hostel Finder",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = colors.textPrimary
-                )
-                Text(
-                    text = "Verified student hostels near ATU Tudu Campus",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.goldAccent
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Column {
+                    Text(
+                        text = "Hostel Finder",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = "Verified student hostels near ATU Tudu Campus",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.goldAccent
+                    )
+                }
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text(
+                            text = "Search hostel name, area, or amenity…",
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = colors.blue)
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("hostel_search_clear")
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search", tint = colors.textSecondary)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.input,
+                        unfocusedContainerColor = colors.input,
+                        focusedBorderColor = colors.blue,
+                        unfocusedBorderColor = colors.border,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("hostel_search_input")
                 )
             }
 
@@ -162,7 +228,46 @@ fun HostelFinderScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item {
+                    Text(
+                        text = "Sort:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(end = 2.dp)
+                    )
+                }
+                items(sortOptions) { option ->
+                    val tag = when (option) {
+                        "Lowest Price" -> "hostel_sort_low_high"
+                        "Highest Price" -> "hostel_sort_high_low"
+                        else -> "hostel_sort_default"
+                    }
+                    AtuFilterPill(
+                        label = option,
+                        selected = sortMode == option,
+                        onClick = { sortMode = option },
+                        modifier = Modifier.testTag(tag)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "${filtered.size} ${if (filtered.size == 1) "hostel" else "hostels"}" +
+                    if (sortMode != "Default") " • Sorted: $sortMode" else "",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textMuted,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            )
 
             LazyColumn(
                 state = listState,
@@ -170,6 +275,47 @@ fun HostelFinderScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (filtered.isEmpty()) {
+                    item {
+                        AtuSurfaceCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("hostel_empty_state")
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = "No matching hostels",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Try a different search term or reset your active filters.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        selectedFilter = "All"
+                                        sortMode = "Default"
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.gold),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Reset Filters", color = colors.goldAccent, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
                 items(filtered, key = { it.id }) { hostel ->
                     val saved = uiState.bookmarkIds.contains(hostel.id)
                     AtuSurfaceCard(
@@ -205,13 +351,13 @@ fun HostelFinderScreen(
                                     )
                                     IconButton(
                                         onClick = { onToggleBookmark(hostel.id, "hostel", hostel.name) },
-                                        modifier = Modifier.size(34.dp)
+                                        modifier = Modifier.minimumInteractiveComponentSize()
                                     ) {
                                         Icon(
                                             imageVector = if (saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                                             contentDescription = "Save hostel",
                                             tint = if (saved) colors.gold else colors.textSecondary,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(22.dp)
                                         )
                                     }
                                 }

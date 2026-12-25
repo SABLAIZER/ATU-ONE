@@ -7,13 +7,14 @@ import android.os.Build
 import android.provider.CalendarContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.Calculate
@@ -47,11 +49,19 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.DirectionsBus
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FindInPage
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
@@ -91,15 +101,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.example.R
 import com.example.data.AtuCatalog
 import com.example.data.CampusAnnouncement
 import com.example.data.TimetableClassEntity
@@ -108,11 +115,14 @@ import com.example.ui.components.AtuBadge
 import com.example.ui.components.AtuBrandMark
 import com.example.ui.components.AtuFilterPill
 import com.example.ui.components.AtuIconCircle
+import com.example.ui.components.AtuOfflineStatusBanner
 import com.example.ui.components.AtuSectionHeader
+import com.example.ui.components.AtuStudentAvatar
 import com.example.ui.components.AtuSurfaceCard
 import com.example.ui.components.AtuThemeToggleButton
 import com.example.ui.theme.AtuNavyDeep
 import com.example.ui.theme.AtuTheme
+import com.example.utils.TimetableUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -147,11 +157,13 @@ fun HomeScreen(
     onOpenPastQuestions: () -> Unit,
     onOpenHostels: () -> Unit,
     onOpenStudentPortal: () -> Unit,
-    onOpenMarketplace: () -> Unit,
     onOpenCampusMap: (locationId: String?, cibtMode: Boolean) -> Unit,
     onOpenLiveClass: () -> Unit,
     onOpenELibrary: () -> Unit,
-    onOpenProfile: () -> Unit
+    onOpenProfile: () -> Unit,
+    onNotifyMeNextUpdate: (String) -> Unit,
+    onDismissWhatsNew: () -> Unit,
+    onDismissWelcomeBack: () -> Unit = {}
 ) {
     val colors = AtuTheme.colors
     val context = LocalContext.current
@@ -159,6 +171,8 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedAnnouncement by remember { mutableStateOf<CampusAnnouncement?>(null) }
     var plannerFilter by remember { mutableStateOf("All") }
+    var plannerExpanded by remember { mutableStateOf(false) }
+    var announcementsExpanded by remember { mutableStateOf(false) }
     var showAddPlannerDialog by remember { mutableStateOf(false) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -203,6 +217,10 @@ fun HomeScreen(
         uiState.timetableClasses.filter { it.dayOfWeek == todayKey }
     }
 
+    val nextClassInfo = remember(uiState.timetableClasses, uiState.campusLocations) {
+        TimetableUtils.findNextClass(uiState.timetableClasses, uiState.campusLocations)
+    }
+
     val filteredPlannerEvents = remember(uiState.plannerEvents, plannerFilter) {
         when (plannerFilter) {
             "Exams" -> uiState.plannerEvents.filter { it.entryType == TimetableClassEntity.ENTRY_EXAM }
@@ -211,27 +229,29 @@ fun HomeScreen(
         }
     }
 
-    val matchingCourses = remember(searchQuery) {
+    val matchingCourses = remember(searchQuery, uiState.pastQuestionCourses) {
         if (searchQuery.isBlank()) emptyList()
-        else AtuCatalog.pastQuestionCourses.filter {
-            it.code.contains(searchQuery, ignoreCase = true) ||
-                it.title.contains(searchQuery, ignoreCase = true)
+        else if (uiState.pastQuestionCourses.isNotEmpty()) {
+            uiState.pastQuestionCourses.filter {
+                it.code.contains(searchQuery, ignoreCase = true) ||
+                    it.title.contains(searchQuery, ignoreCase = true)
+            }.map { it.code to it.title }
+        } else {
+            AtuCatalog.pastQuestionCourses.filter {
+                it.code.contains(searchQuery, ignoreCase = true) ||
+                    it.title.contains(searchQuery, ignoreCase = true)
+            }.map { it.code to it.title }
         }
     }
 
-    val matchingHostels = remember(searchQuery) {
+    val matchingHostels = remember(searchQuery, uiState.hostels) {
         if (searchQuery.isBlank()) emptyList()
-        else AtuCatalog.hostels.filter {
-            it.name.contains(searchQuery, ignoreCase = true) ||
-                it.address.contains(searchQuery, ignoreCase = true)
-        }
-    }
-
-    val matchingMarket = remember(searchQuery, uiState.marketplaceItems) {
-        if (searchQuery.isBlank()) emptyList()
-        else uiState.marketplaceItems.filter {
-            it.title.contains(searchQuery, ignoreCase = true) ||
-                it.category.contains(searchQuery, ignoreCase = true)
+        else {
+            val source = uiState.hostels.ifEmpty { AtuCatalog.hostels }
+            source.filter {
+                it.name.contains(searchQuery, ignoreCase = true) ||
+                    it.address.contains(searchQuery, ignoreCase = true)
+            }
         }
     }
 
@@ -244,13 +264,16 @@ fun HomeScreen(
         }
     }
 
-    val matchingLocations = remember(searchQuery) {
+    val matchingLocations = remember(searchQuery, uiState.campusLocations) {
         if (searchQuery.isBlank()) emptyList()
-        else AtuCatalog.campusLocations.filter {
-            it.name.contains(searchQuery, ignoreCase = true) ||
-                it.shortLabel.contains(searchQuery, ignoreCase = true) ||
-                it.category.contains(searchQuery, ignoreCase = true) ||
-                it.roomsAndServices.contains(searchQuery, ignoreCase = true)
+        else {
+            val source = uiState.campusLocations.ifEmpty { AtuCatalog.campusLocations }
+            source.filter {
+                it.name.contains(searchQuery, ignoreCase = true) ||
+                    it.shortLabel.contains(searchQuery, ignoreCase = true) ||
+                    it.category.contains(searchQuery, ignoreCase = true) ||
+                    it.roomsAndServices.contains(searchQuery, ignoreCase = true)
+            }
         }
     }
 
@@ -313,18 +336,72 @@ fun HomeScreen(
                             isDarkTheme = uiState.session.isDarkTheme,
                             onToggle = onToggleTheme
                         )
-                        Image(
-                            painter = painterResource(id = R.drawable.img_student_avatar),
+                        AtuStudentAvatar(
+                            photoPath = uiState.session.profilePhotoPath,
                             contentDescription = "Open Profile",
-                            contentScale = ContentScale.Crop,
+                            sizeDp = 48,
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, colors.gold, CircleShape)
                                 .clickable(onClick = onOpenProfile)
                                 .testTag("home_profile_avatar")
                         )
                     }
+                }
+            }
+
+            if (uiState.showWelcomeBackBanner) {
+                item {
+                    AtuSurfaceCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_welcome_back_banner"),
+                        borderColor = colors.gold.copy(alpha = 0.65f)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Welcome back, $studentName!",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.goldAccent,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${uiState.session.program} • ${uiState.session.level} (${uiState.session.studentId.ifBlank { "ATU Student" }})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = onDismissWelcomeBack,
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Dismiss welcome message",
+                                    tint = colors.textMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!uiState.isOnline) {
+                item {
+                    val offlineBooks = uiState.libraryBooks.count { it.isDownloaded }
+                    val offlinePdfs = uiState.pastQuestionPdfs.count {
+                        it.isDownloaded || uiState.downloadedPaperIds.contains(it.id)
+                    }
+                    AtuOfflineStatusBanner(
+                        isOnline = uiState.isOnline,
+                        cachedSummary = "${uiState.timetableClasses.size} timetable • $offlineBooks books • $offlinePdfs papers ready"
+                    )
                 }
             }
 
@@ -378,7 +455,7 @@ fun HomeScreen(
                             color = colors.goldAccent
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        if (matchingCourses.isEmpty() && matchingHostels.isEmpty() && matchingMarket.isEmpty() && matchingPlanner.isEmpty() && matchingLocations.isEmpty() && matchingBooks.isEmpty()) {
+                        if (matchingCourses.isEmpty() && matchingHostels.isEmpty() && matchingPlanner.isEmpty() && matchingLocations.isEmpty() && matchingBooks.isEmpty()) {
                             Text(
                                 text = "No matching items for \"$searchQuery\".",
                                 style = MaterialTheme.typography.bodySmall,
@@ -405,14 +482,11 @@ fun HomeScreen(
                                         "${ev.courseTitle} • ${ev.eventDateLabel}"
                                     ) { onOpenTimetableForDay(ev.dayOfWeek) }
                                 }
-                                matchingCourses.forEach { course ->
-                                    SearchResultRow("Past Questions • ${course.code}", course.title, onOpenPastQuestions)
+                                matchingCourses.forEach { (code, title) ->
+                                    SearchResultRow("Past Questions • $code", title, onOpenPastQuestions)
                                 }
                                 matchingHostels.forEach { hostel ->
                                     SearchResultRow("Hostel • ${hostel.name}", "GHS ${hostel.pricePerSemesterGhs}/sem", onOpenHostels)
-                                }
-                                matchingMarket.forEach { item ->
-                                    SearchResultRow("Marketplace • ${item.title}", "GHS ${item.priceGhs}", onOpenMarketplace)
                                 }
                             }
                         }
@@ -420,124 +494,231 @@ fun HomeScreen(
                 }
             }
 
-            // Card 1: Today's Classes (includes any exam/deadline synced to today)
+            if (searchQuery.isBlank()) {
+                item {
+                    val campusSpots = uiState.campusLocations.ifEmpty { AtuCatalog.campusLocations }
+                    val hardToFindCount = campusSpots.count { it.hardToFind }
+                    FresherQuickStartCard(
+                        hardToFindCount = hardToFindCount,
+                        totalLocationsCount = campusSpots.size,
+                        onFindBlock = { onOpenCampusMap(null, false) },
+                        onWayToCibt = { onOpenCampusMap("loc_cibt", true) },
+                        onOpenTimetable = onOpenTimetable,
+                        onOpenELibrary = onOpenELibrary
+                    )
+                }
+            }
+
+            // Card 1: Smart Next Class alongside Live Exam Countdown (side-by-side on wide screens, stacked on phones)
             item {
-                AtuSurfaceCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_todays_classes_card"),
-                    borderColor = colors.blue.copy(alpha = 0.55f),
-                    onClick = onOpenTimetable
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                val accent = when {
+                    nextClassInfo?.isLiveNow == true -> colors.success
+                    nextClassInfo?.startsSoon == true -> colors.gold
+                    else -> colors.blue
+                }
+                val nextClassCard: @Composable (Modifier) -> Unit = { cardMod ->
+                    AtuSurfaceCard(
+                        modifier = cardMod
+                            .fillMaxWidth()
+                            .testTag("home_todays_classes_card"),
+                        borderColor = accent.copy(alpha = 0.65f),
+                        onClick = onOpenTimetable
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AtuIconCircle(
-                                icon = Icons.Filled.CalendarMonth,
-                                tint = colors.blue,
-                                backgroundColor = colors.blueContainer,
-                                sizeDp = 42
-                            )
-                            Column {
-                                Text(
-                                    text = "Today's Classes",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.textPrimary
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                AtuIconCircle(
+                                    icon = Icons.Filled.CalendarMonth,
+                                    tint = accent,
+                                    backgroundColor = accent.copy(alpha = 0.16f),
+                                    sizeDp = 42
                                 )
-                                Text(
-                                    text = "$todayKey • Applied Informatics L100",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.goldAccent
-                                )
+                                Column {
+                                    Text(
+                                        text = if (nextClassInfo != null) "Next Class" else "Today's Classes",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "$todayKey • ${todaysClasses.size} today • ${AtuCatalog.programShortCode(uiState.session.program)} ${uiState.session.level}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.goldAccent,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
+                            Text(
+                                text = "Schedule",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.blue,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
-                        Text(
-                            text = "Full Schedule",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.blue,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                    if (todaysClasses.isEmpty()) {
-                        Text(
-                            text = "No classes scheduled for $todayKey. Tap to view Mon–Fri or add a class.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            todaysClasses.take(3).forEach { cls ->
+                        val info = nextClassInfo
+                        if (info == null) {
+                            Text(
+                                text = "No classes scheduled yet. Tap to add your Mon–Fri timetable.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textSecondary
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = colors.input,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (cls.isPlannerEvent) colors.gold.copy(alpha = 0.6f) else colors.border
-                                    ),
+                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            AtuBadge(
+                                                text = info.statusLabel,
+                                                backgroundColor = accent.copy(alpha = 0.16f),
+                                                contentColor = if (info.startsSoon) colors.goldAccent else accent
+                                            )
                                             Text(
-                                                text = "${cls.courseCode} • ${cls.courseTitle}",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = colors.textPrimary,
+                                                text = info.entry.timeSlot,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.textSecondary
+                                            )
+                                        }
+                                        Text(
+                                            text = "${info.entry.courseCode} • ${info.entry.courseTitle}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.textPrimary,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.LocationOn,
+                                                contentDescription = null,
+                                                tint = colors.goldAccent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = buildString {
+                                                    append(info.entry.room)
+                                                    val hint = info.matchedLocation?.floorLevel?.takeIf { it.isNotBlank() }
+                                                        ?: info.matchedLocation?.landmarkHint?.takeIf { it.isNotBlank() }
+                                                    if (hint != null) append(" • $hint")
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.textSecondary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Filled.Schedule,
-                                                    contentDescription = null,
-                                                    tint = colors.gold,
-                                                    modifier = Modifier.size(13.dp)
-                                                )
-                                                Text(
-                                                    text = cls.timeSlot,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = colors.textSecondary
-                                                )
-                                            }
                                         }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        AtuBadge(
-                                            text = cls.room,
-                                            backgroundColor = if (cls.isPlannerEvent) colors.goldContainer else colors.blueContainer,
-                                            contentColor = if (cls.isPlannerEvent) colors.goldAccent else colors.textPrimary,
-                                            icon = Icons.Filled.LocationOn
-                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            onOpenCampusMap(
+                                                info.matchedLocation?.id,
+                                                info.matchedLocation?.isCibt == true
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = colors.blue,
+                                            contentColor = Color.White
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1.3f)
+                                            .height(48.dp)
+                                            .testTag("home_find_next_class_map_button")
+                                    ) {
+                                        Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(17.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Find on Map", fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
+                                    OutlinedButton(
+                                        onClick = onOpenTimetable,
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, colors.gold),
+                                        modifier = Modifier
+                                            .weight(0.9f)
+                                            .height(48.dp)
+                                            .testTag("home_open_full_timetable_button")
+                                    ) {
+                                        Text("Timetable", color = colors.goldAccent, fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
                                 }
                             }
                         }
                     }
                 }
+                val examCard: @Composable (Modifier) -> Unit = { cardMod ->
+                    HomeExamCountdownCard(
+                        plannerEvents = uiState.plannerEvents,
+                        campusLocations = uiState.campusLocations,
+                        onAddExam = { showAddPlannerDialog = true },
+                        onOpenExamDayOnTimetable = onOpenTimetableForDay,
+                        onFindExamHallOnMap = { locId, isCibt ->
+                            onOpenCampusMap(locId, isCibt)
+                        },
+                        modifier = cardMod
+                    )
+                }
+
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth >= 560.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            nextClassCard(Modifier.weight(1f))
+                            examCard(Modifier.weight(1f))
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            nextClassCard(Modifier)
+                            examCard(Modifier)
+                        }
+                    }
+                }
             }
 
-            // Card 2: Semester Planner (Exam Dates & Project Deadlines synced with Timetable)
+            // Card 2: Collapsible Semester Planner (default collapsed to keep Home short)
             item {
                 AtuSurfaceCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("home_semester_planner_card"),
-                    borderColor = colors.gold.copy(alpha = 0.6f)
+                    borderColor = colors.gold.copy(alpha = 0.6f),
+                    onClick = { plannerExpanded = !plannerExpanded }
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -572,7 +753,7 @@ fun HomeScreen(
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "Synced with Timetable",
+                                        text = "${uiState.plannerEvents.size} events • Synced",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.blue,
                                         fontWeight = FontWeight.SemiBold
@@ -580,23 +761,29 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        Button(
-                            onClick = { showAddPlannerDialog = true },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colors.blue,
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("planner_add_button")
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = {
+                                    plannerExpanded = true
+                                    showAddPlannerDialog = true
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("planner_add_button")
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = "Add planner event", tint = colors.blue)
+                            }
+                            Icon(
+                                imageVector = if (plannerExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                contentDescription = if (plannerExpanded) "Collapse planner" else "Expand planner",
+                                tint = colors.textSecondary
+                            )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    AnimatedVisibility(visible = plannerExpanded) {
+                        Column {
+                            Spacer(modifier = Modifier.height(10.dp))
 
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -773,6 +960,8 @@ fun HomeScreen(
                                 }
                             }
                         }
+                        }
+                        }
                     }
                 }
             }
@@ -843,7 +1032,7 @@ fun HomeScreen(
                     ) {
                         HomeFeatureTile(
                             title = "Student Portal",
-                            subtitle = "Fees & SIP Status",
+                            subtitle = "Fees & SIP Links",
                             icon = Icons.Filled.AccountBalance,
                             tint = colors.blue,
                             bg = colors.blueContainer,
@@ -853,32 +1042,21 @@ fun HomeScreen(
                             onClick = onOpenStudentPortal
                         )
                         HomeFeatureTile(
-                            title = "Marketplace",
-                            subtitle = "Food, Kente, Laptops",
-                            icon = Icons.Filled.Storefront,
+                            title = "Live Class (VClass)",
+                            subtitle = "Jitsi Lecture Room",
+                            icon = Icons.Filled.VideoCall,
                             tint = colors.gold,
                             bg = colors.goldContainer,
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("home_marketplace_tile"),
-                            onClick = onOpenMarketplace
+                                .testTag("home_live_class_tile"),
+                            onClick = onOpenLiveClass
                         )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        HomeFeatureTile(
-                            title = "Live Class",
-                            subtitle = "Jitsi Lecture Room",
-                            icon = Icons.Filled.VideoCall,
-                            tint = colors.blue,
-                            bg = colors.blueContainer,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_live_class_tile"),
-                            onClick = onOpenLiveClass
-                        )
                         HomeFeatureTile(
                             title = "E-Library",
                             subtitle = "${uiState.libraryBooks.size} Books & Notes",
@@ -890,20 +1068,20 @@ fun HomeScreen(
                                 .testTag("home_elibrary_tile"),
                             onClick = onOpenELibrary
                         )
+                        HomeFeatureTile(
+                            title = "Past Questions",
+                            subtitle = "Offline Course PDFs",
+                            icon = Icons.Filled.Description,
+                            tint = colors.blue,
+                            bg = colors.blueContainer,
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenPastQuestions
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        HomeFeatureTile(
-                            title = "Past Questions",
-                            subtitle = "Course PDFs",
-                            icon = Icons.Filled.Description,
-                            tint = colors.gold,
-                            bg = colors.goldContainer,
-                            modifier = Modifier.weight(1f),
-                            onClick = onOpenPastQuestions
-                        )
                         HomeFeatureTile(
                             title = "Hostel Finder",
                             subtitle = "Near ATU Tudu",
@@ -912,6 +1090,22 @@ fun HomeScreen(
                             bg = colors.blueContainer,
                             modifier = Modifier.weight(1f),
                             onClick = onOpenHostels
+                        )
+                        val walletProtected = uiState.session.biometricLockEnabled && !uiState.isSensitiveSectionUnlocked
+                        HomeFeatureTile(
+                            title = "Wallet & Profile",
+                            subtitle = if (walletProtected) {
+                                "Locked • Tap to unlock"
+                            } else {
+                                "GHS ${String.format(Locale.US, "%,.0f", uiState.walletBalanceGhs)} • Settings"
+                            },
+                            icon = if (walletProtected) Icons.Filled.Fingerprint else Icons.Filled.AccountBalanceWallet,
+                            tint = colors.gold,
+                            bg = colors.goldContainer,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_wallet_profile_tile"),
+                            onClick = onOpenProfile
                         )
                     }
                     AtuSurfaceCard(
@@ -953,7 +1147,7 @@ fun HomeScreen(
                                     onClick = { onOpenCampusMap("loc_library", false) },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp)
+                                        .height(48.dp)
                                         .testTag("home_explore_atu_map_button"),
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -969,7 +1163,7 @@ fun HomeScreen(
                                     onClick = { onOpenCampusMap("loc_cibt", true) },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp)
+                                        .height(48.dp)
                                         .testTag("home_way_to_cibt_button"),
                                     shape = RoundedCornerShape(12.dp),
                                     border = BorderStroke(1.dp, colors.gold)
@@ -989,95 +1183,110 @@ fun HomeScreen(
                 }
             }
 
-            // Card 4: Announcements
+            // Card 4: Collapsible Announcements (default collapsed to keep Home short)
             item {
+                val announcements = uiState.announcements.ifEmpty { AtuCatalog.announcements }
                 AtuSurfaceCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("home_announcements_card")
+                        .testTag("home_announcements_card"),
+                    onClick = { announcementsExpanded = !announcementsExpanded }
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AtuIconCircle(
-                            icon = Icons.Filled.Campaign,
-                            tint = colors.gold,
-                            backgroundColor = colors.goldContainer,
-                            sizeDp = 40
-                        )
-                        Column {
-                            Text(
-                                text = "Announcements",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            AtuIconCircle(
+                                icon = Icons.Filled.Campaign,
+                                tint = colors.gold,
+                                backgroundColor = colors.goldContainer,
+                                sizeDp = 40
                             )
-                            Text(
-                                text = "Latest Accra Technical University notices",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary
-                            )
+                            Column {
+                                Text(
+                                    text = "Announcements",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = "${announcements.size} latest ATU notices",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                            }
                         }
+                        Icon(
+                            imageVector = if (announcementsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = if (announcementsExpanded) "Collapse announcements" else "Expand announcements",
+                            tint = colors.textSecondary
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AtuCatalog.announcements.forEach { ann ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = colors.input,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (ann.isUrgent) colors.gold.copy(alpha = 0.6f) else colors.border
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { selectedAnnouncement = ann }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    AnimatedVisibility(visible = announcementsExpanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            announcements.forEach { ann ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = colors.input,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (ann.isUrgent) colors.gold.copy(alpha = 0.6f) else colors.border
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { selectedAnnouncement = ann }
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            AtuBadge(
-                                                text = ann.category,
-                                                backgroundColor = if (ann.isUrgent) colors.goldContainer else colors.blueContainer,
-                                                contentColor = if (ann.isUrgent) colors.goldAccent else colors.textPrimary
-                                            )
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                AtuBadge(
+                                                    text = ann.category,
+                                                    backgroundColor = if (ann.isUrgent) colors.goldContainer else colors.blueContainer,
+                                                    contentColor = if (ann.isUrgent) colors.goldAccent else colors.textPrimary
+                                                )
+                                                Text(
+                                                    text = ann.dateLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.goldAccent
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.height(6.dp))
                                             Text(
-                                                text = ann.dateLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.goldAccent
+                                                text = ann.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = colors.textPrimary
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = ann.summary,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.textSecondary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = ann.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = colors.textPrimary
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = ann.summary,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.textSecondary,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                            contentDescription = "Read notice",
+                                            tint = colors.textSecondary,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = "Read notice",
-                                        tint = colors.textSecondary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
                                 }
                             }
                         }
@@ -1142,6 +1351,180 @@ fun HomeScreen(
                 }
             }
         )
+    }
+
+    if (!uiState.session.whatsNewV1Seen) {
+        AlertDialog(
+            onDismissRequest = onDismissWhatsNew,
+            containerColor = colors.card,
+            icon = {
+                AtuIconCircle(
+                    icon = Icons.Filled.NewReleases,
+                    tint = colors.goldAccent,
+                    backgroundColor = colors.goldContainer,
+                    sizeDp = 50
+                )
+            },
+            title = {
+                Text(
+                    text = "Welcome to ATU ONE",
+                    color = colors.goldAccent,
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Text(
+                    text = "Find any ATU block, canteen, clinic, or CIBT route with live turn-by-turn walking directions, manage your timetable, join VClass, and read E-Library notes offline.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = onDismissWhatsNew,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.blue, contentColor = Color.White),
+                    modifier = Modifier.testTag("whats_new_dismiss_button")
+                ) {
+                    Text("Let's Go", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FresherQuickStartCard(
+    hardToFindCount: Int,
+    totalLocationsCount: Int,
+    onFindBlock: () -> Unit,
+    onWayToCibt: () -> Unit,
+    onOpenTimetable: () -> Unit,
+    onOpenELibrary: () -> Unit
+) {
+    val colors = AtuTheme.colors
+    AtuSurfaceCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("home_fresher_quick_start_card"),
+        borderColor = colors.gold.copy(alpha = 0.65f)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    AtuIconCircle(
+                        icon = Icons.Filled.Map,
+                        tint = colors.gold,
+                        backgroundColor = colors.goldContainer,
+                        sizeDp = 42
+                    )
+                    Column {
+                        Text(
+                            text = "New to ATU? Quick Start",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (hardToFindCount > 0) {
+                                "$totalLocationsCount campus spots • $hardToFindCount with landmark hints"
+                            } else {
+                                "$totalLocationsCount pinned spots with live walking steps"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+                AtuBadge(
+                    text = "FRESHERS",
+                    backgroundColor = colors.goldContainer,
+                    contentColor = colors.goldAccent
+                )
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FresherActionChip(
+                        label = "Find a Block",
+                        icon = Icons.Filled.LocationOn,
+                        onClick = onFindBlock,
+                        testTag = "fresher_chip_find_block"
+                    )
+                }
+                item {
+                    FresherActionChip(
+                        label = "Way to CIBT",
+                        icon = Icons.Filled.DirectionsBus,
+                        onClick = onWayToCibt,
+                        testTag = "fresher_chip_cibt"
+                    )
+                }
+                item {
+                    FresherActionChip(
+                        label = "My Timetable",
+                        icon = Icons.Filled.CalendarMonth,
+                        onClick = onOpenTimetable,
+                        testTag = "fresher_chip_timetable"
+                    )
+                }
+                item {
+                    FresherActionChip(
+                        label = "E-Library",
+                        icon = Icons.AutoMirrored.Filled.MenuBook,
+                        onClick = onOpenELibrary,
+                        testTag = "fresher_chip_elibrary"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FresherActionChip(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val colors = AtuTheme.colors
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = colors.input,
+        border = BorderStroke(1.dp, colors.border),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .height(48.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.goldAccent,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.textPrimary,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
     }
 }
 

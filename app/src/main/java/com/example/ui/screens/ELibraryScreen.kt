@@ -102,6 +102,8 @@ import com.example.data.UploaderLeaderboardEntity
 import com.example.ui.AtuUiState
 import com.example.ui.components.AtuBadge
 import com.example.ui.components.AtuFilterPill
+import com.example.ui.components.AtuIconCircle
+import com.example.ui.components.AtuOfflineStatusBanner
 import com.example.ui.components.AtuSectionHeader
 import com.example.ui.components.AtuSurfaceCard
 import com.example.ui.components.AtuTopBar
@@ -109,10 +111,12 @@ import com.example.ui.theme.AtuNavyDeep
 import com.example.ui.theme.AtuTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 
 private val libraryFilterTabs = listOf(
     "All",
+    "Offline",
     "Textbooks",
     "Storybooks",
     "Lecture Notes",
@@ -138,16 +142,38 @@ fun ELibraryScreen(
     onBack: () -> Unit
 ) {
     val colors = AtuTheme.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val readerPrefs = remember(context) {
+        context.getSharedPreferences("atu_elibrary_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var lastReadBookId by remember {
+        mutableStateOf(readerPrefs.getString("last_read_book_id", "").orEmpty())
+    }
     var searchQuery by remember { mutableStateOf("") }
     var selectedTab by remember { mutableStateOf("All") }
     var readingBook by remember { mutableStateOf<LibraryBookEntity?>(null) }
     var showUploadDialog by remember { mutableStateOf(false) }
     var rewardBannerVisible by remember { mutableStateOf(false) }
 
+    val openBook: (LibraryBookEntity) -> Unit = { book ->
+        lastReadBookId = book.id
+        readerPrefs.edit()
+            .putString("last_read_book_id", book.id)
+            .putLong("last_read_book_at", System.currentTimeMillis())
+            .apply()
+        readingBook = book
+    }
+
+    val lastReadBook = remember(uiState.libraryBooks, lastReadBookId) {
+        if (lastReadBookId.isBlank()) null
+        else uiState.libraryBooks.find { it.id == lastReadBookId }
+    }
+
     val filteredBooks = remember(uiState.libraryBooks, searchQuery, selectedTab) {
         uiState.libraryBooks.filter { book ->
             val tabMatches = when (selectedTab) {
                 "All" -> true
+                "Offline" -> book.isDownloaded
                 "My Saved" -> book.isSaved
                 else -> book.category.equals(selectedTab, ignoreCase = true)
             }
@@ -159,6 +185,9 @@ fun ELibraryScreen(
                 book.category.contains(q, ignoreCase = true)
             tabMatches && queryMatches
         }
+    }
+    val offlineBookCount = remember(uiState.libraryBooks) {
+        uiState.libraryBooks.count { it.isDownloaded }
     }
 
     if (readingBook != null) {
@@ -203,6 +232,15 @@ fun ELibraryScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (!uiState.isOnline) {
+                    item {
+                        AtuOfflineStatusBanner(
+                            isOnline = uiState.isOnline,
+                            cachedSummary = "${uiState.libraryBooks.size} books cached • $offlineBookCount marked offline"
+                        )
+                    }
+                }
+
                 if (rewardBannerVisible) {
                     item {
                         AtuSurfaceCard(
@@ -230,6 +268,95 @@ fun ELibraryScreen(
                                 }
                                 IconButton(onClick = { rewardBannerVisible = false }) {
                                     Icon(Icons.Filled.Close, contentDescription = "Dismiss reward", tint = colors.goldAccent)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (lastReadBook != null) {
+                    item {
+                        AtuSurfaceCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("elibrary_resume_reading_card"),
+                            borderColor = colors.gold.copy(alpha = 0.65f),
+                            onClick = { openBook(lastReadBook) }
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        AtuIconCircle(
+                                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                                            tint = colors.gold,
+                                            backgroundColor = colors.goldContainer,
+                                            sizeDp = 42
+                                        )
+                                        Column {
+                                            Text(
+                                                text = "Continue Reading",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = colors.goldAccent,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = lastReadBook.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = colors.textPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${lastReadBook.courseCode} • ${lastReadBook.pages} pages" +
+                                                    if (lastReadBook.isDownloaded) " • Offline Ready" else "",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = colors.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            lastReadBookId = ""
+                                            readerPrefs.edit().remove("last_read_book_id").remove("last_read_book_at").apply()
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("elibrary_resume_dismiss")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = "Hide continue reading card",
+                                            tint = colors.textMuted,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Button(
+                                    onClick = { openBook(lastReadBook) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.gold,
+                                        contentColor = AtuNavyDeep
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("elibrary_resume_button")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Resume Reading", fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                             }
                         }
@@ -322,15 +449,19 @@ fun ELibraryScreen(
                                     modifier = Modifier.size(36.dp)
                                 )
                                 Text(
-                                    text = if (selectedTab == "My Saved") "No saved books yet" else "No matching books found",
+                                    text = when (selectedTab) {
+                                        "Offline" -> "No offline books downloaded yet"
+                                        "My Saved" -> "No saved books yet"
+                                        else -> "No matching books found"
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.textPrimary
                                 )
                                 Text(
-                                    text = if (selectedTab == "My Saved") {
-                                        "Tap SAVE on any textbook, storybook, or note to keep it handy."
-                                    } else {
-                                        "Try another course code or upload your own study material below."
+                                    text = when (selectedTab) {
+                                        "Offline" -> "Tap DOWNLOAD on any book to store it in Room for offline reading."
+                                        "My Saved" -> "Tap SAVE on any textbook, storybook, or note to keep it handy."
+                                        else -> "Try another course code or upload your own study material below."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary
@@ -342,7 +473,7 @@ fun ELibraryScreen(
                     items(filteredBooks, key = { it.id }) { book ->
                         LibraryBookCard(
                             book = book,
-                            onReadNow = { readingBook = book },
+                            onReadNow = { openBook(book) },
                             onSave = { onToggleSaveBook(book) },
                             onDownload = { onDownloadBook(book) }
                         )
@@ -706,13 +837,20 @@ private fun InAppBookReaderScreen(
     var pdfPageCount by remember { mutableIntStateOf(0) }
     var renderedPdfBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
-    val hasLocalPdf = book.pdfUri.isNotBlank()
+    val hasLocalPdf = book.cachedFilePath.isNotBlank() || book.pdfUri.isNotBlank()
 
-    // Try opening local SAF PDF with Android PdfRenderer when pdfUri is present
-    val pdfHolder = remember(book.pdfUri) {
+    // Try opening app-cached PDF File first, then SAF pdfUri with Android PdfRenderer
+    val pdfHolder = remember(book.cachedFilePath, book.pdfUri) {
         if (!hasLocalPdf) null
         else runCatching {
-            val pfd = context.contentResolver.openFileDescriptor(Uri.parse(book.pdfUri), "r")
+            val cachedFile = if (book.cachedFilePath.isNotBlank()) File(book.cachedFilePath) else null
+            val pfd = when {
+                cachedFile != null && cachedFile.exists() ->
+                    ParcelFileDescriptor.open(cachedFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                book.pdfUri.isNotBlank() ->
+                    context.contentResolver.openFileDescriptor(Uri.parse(book.pdfUri), "r")
+                else -> null
+            }
             if (pfd != null) pfd to PdfRenderer(pfd) else null
         }.getOrNull()
     }

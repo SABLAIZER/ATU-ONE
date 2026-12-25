@@ -38,12 +38,17 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -105,13 +110,43 @@ fun AtuOneApp(
                 isDarkTheme = uiState.session.isDarkTheme,
                 onToggleTheme = viewModel::toggleTheme,
                 onAuthModeChange = viewModel::setAuthMode,
+                onFullNameChange = viewModel::updateFullName,
                 onEmailChange = viewModel::updateEmail,
                 onPhoneChange = viewModel::updatePhoneNumber,
                 onStudentIdChange = viewModel::updateStudentId,
+                onProgramChange = viewModel::updateProgram,
+                onLevelChange = viewModel::updateLevel,
                 onPasswordChange = viewModel::updatePassword,
                 onRememberMeChange = viewModel::updateRememberMe,
                 onSubmit = viewModel::submitSignIn,
+                onGoogleSignIn = viewModel::signInWithGoogle,
                 onBack = viewModel::onBackToOnboarding
+            )
+            AuthFlowStage.LECTURER_SIGN_IN -> LecturerSignInScreen(
+                state = uiState.lecturerAuthState,
+                isDarkTheme = uiState.session.isDarkTheme,
+                onToggleTheme = viewModel::toggleTheme,
+                onStaffIdChange = viewModel::updateLecturerStaffId,
+                onLecturerGoogleSignIn = viewModel::lecturerSignInWithGoogle,
+                onBackToStudentLogin = viewModel::closeLecturerSignIn
+            )
+            AuthFlowStage.LECTURER_PORTAL -> LecturerPortalScreen(
+                uiState = uiState,
+                onToggleTheme = viewModel::toggleTheme,
+                onRefreshCloud = viewModel::refreshLecturerPortalData,
+                onSendClassAlert = viewModel::lecturerSendClassAlert,
+                onDeleteAlert = viewModel::lecturerDeletePushAlert,
+                onSetSellerActive = viewModel::setSellerActiveStatus,
+                onRemoveSeller = viewModel::removeSellerRecord,
+                onReviewPin = { pinId ->
+                    val pin = uiState.campusLocations.find { it.id == pinId }
+                    viewModel.showStatus(
+                        if (pin != null) "${pin.name}: ${pin.latitude}, ${pin.longitude}"
+                        else "Pin selected ($pinId)"
+                    )
+                },
+                onClearStatus = viewModel::clearStatus,
+                onSignOut = viewModel::signOut
             )
             AuthFlowStage.MAIN -> MainShell(
                 uiState = uiState,
@@ -143,6 +178,20 @@ private fun MainShell(
     var questionsScrollTick by remember { mutableIntStateOf(0) }
     var hostelScrollTick by remember { mutableIntStateOf(0) }
     var profileScrollTick by remember { mutableIntStateOf(0) }
+    var isBiometricPromptShowing by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, uiState.session.biometricLockEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && uiState.session.biometricLockEnabled && !isBiometricPromptShowing) {
+                viewModel.lockSensitiveSections(showFeedback = false)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     LaunchedEffect(uiState.statusBannerMessage) {
         val msg = uiState.statusBannerMessage
@@ -333,14 +382,16 @@ private fun MainShell(
                             onOpenPastQuestions = { navigateToTab(AtuRoutes.QUESTIONS) },
                             onOpenHostels = { navigateToTab(AtuRoutes.HOSTEL) },
                             onOpenStudentPortal = { navController.navigate(AtuRoutes.STUDENT_PORTAL) },
-                            onOpenMarketplace = { navController.navigate(AtuRoutes.MARKETPLACE) },
                             onOpenCampusMap = { locId, cibtMode ->
                                 viewModel.focusCampusMap(locId, cibtMode)
                                 navController.navigate(AtuRoutes.CAMPUS_MAP)
                             },
                             onOpenLiveClass = { navController.navigate(AtuRoutes.LIVE_CLASS) },
                             onOpenELibrary = { navController.navigate(AtuRoutes.E_LIBRARY) },
-                            onOpenProfile = { navigateToTab(AtuRoutes.PROFILE) }
+                            onOpenProfile = { navigateToTab(AtuRoutes.PROFILE) },
+                            onNotifyMeNextUpdate = viewModel::notifyMeForNextUpdate,
+                            onDismissWhatsNew = viewModel::markWhatsNewV1Seen,
+                            onDismissWelcomeBack = viewModel::dismissWelcomeBackBanner
                         )
                     }
 
@@ -353,9 +404,12 @@ private fun MainShell(
                             onAddClass = viewModel::addTimetableClass,
                             onToggleReminder = viewModel::togglePlannerReminder,
                             onOpenLocationOnMap = { room ->
-                                val match = AtuCatalog.findCampusLocationForRoom(room)
+                                val match = com.example.utils.CampusLocationUtils.findLocationForRoom(
+                                    roomOrQuery = room,
+                                    locations = uiState.campusLocations
+                                ) ?: AtuCatalog.findCampusLocationForRoom(room)
                                 viewModel.focusCampusMap(
-                                    locationId = match?.id ?: "loc_library",
+                                    locationId = match?.id ?: uiState.campusLocations.firstOrNull()?.id ?: "loc_library",
                                     cibtMode = match?.isCibt == true
                                 )
                                 navController.navigate(AtuRoutes.CAMPUS_MAP)
@@ -389,13 +443,41 @@ private fun MainShell(
                             listState = profileListState,
                             scrollResetTick = profileScrollTick,
                             onOpenStudentPortal = { navController.navigate(AtuRoutes.STUDENT_PORTAL) },
-                            onOpenMarketplace = { navController.navigate(AtuRoutes.MARKETPLACE) },
+                            onOpenLiveClass = { navController.navigate(AtuRoutes.LIVE_CLASS) },
                             onOpenCgpa = { navController.navigate(AtuRoutes.CGPA_CALCULATOR) },
                             onTopUp = viewModel::topUpWallet,
-                            onWithdraw = viewModel::withdrawFromWallet,
                             onUpdateProfile = viewModel::updateProfile,
+                            onPickProfilePhoto = viewModel::updateProfilePhoto,
+                            onClearProfilePhoto = viewModel::clearProfilePhoto,
                             onToggleNotifications = viewModel::setNotificationsEnabled,
+                            onToggleCampusNewsAlerts = viewModel::setCampusNewsAlertsEnabled,
+                            onToggleDeadlineAlerts = viewModel::setDeadlineAlertsEnabled,
+                            onRefreshFcmToken = viewModel::refreshFcmToken,
+                            onToggleBiometricLock = viewModel::setBiometricLockEnabled,
+                            onLockWalletAndProfile = { viewModel.lockSensitiveSections(showFeedback = true) },
+                            onUnlockBiometricSuccess = viewModel::unlockSensitiveSections,
+                            onVerifyPasswordUnlock = viewModel::verifyPasswordToUnlockSensitiveSections,
+                            onBiometricPromptVisibilityChange = { showing -> isBiometricPromptShowing = showing },
+                            onStatusMessage = viewModel::showStatus,
+                            onRefreshOfflineCache = viewModel::refreshOfflineCache,
                             onSetDarkTheme = viewModel::setDarkTheme,
+                            onLinkGoogleAccount = viewModel::signInWithGoogle,
+                            onSaveGoogleMapsApiKey = viewModel::saveGoogleMapsApiKey,
+                            onRefreshOwnerQueue = viewModel::refreshLecturerPortalData,
+                            onSetSellerActive = viewModel::setSellerActiveStatus,
+                            onRemoveSeller = viewModel::removeSellerRecord,
+                            onOpenCampusMapPin = { pinId ->
+                                viewModel.focusCampusMap(pinId, cibtMode = false)
+                                navController.navigate(AtuRoutes.CAMPUS_MAP)
+                            },
+                            onOpenHostels = { navigateToTab(AtuRoutes.HOSTEL) },
+                            onOpenELibrary = { navController.navigate(AtuRoutes.E_LIBRARY) },
+                            onOpenPastQuestions = { navigateToTab(AtuRoutes.QUESTIONS) },
+                            onToggleHostelBookmark = viewModel::toggleBookmark,
+                            onToggleSavedBook = viewModel::toggleBookSaved,
+                            onToggleOfflinePaper = viewModel::togglePaperDownload,
+                            onRefreshSupportTickets = viewModel::refreshMySupportTickets,
+                            onSubmitSupportTicket = viewModel::submitSupportTicket,
                             onSignOut = viewModel::signOut
                         )
                     }
@@ -414,6 +496,10 @@ private fun MainShell(
                         StudentPortalSummaryScreen(
                             uiState = uiState,
                             onPayFeeInstallment = viewModel::payFeeInstallment,
+                            onUnlockWalletSuccess = viewModel::unlockSensitiveSections,
+                            onVerifyPasswordUnlock = viewModel::verifyPasswordToUnlockSensitiveSections,
+                            onBiometricPromptVisibilityChange = { showing -> isBiometricPromptShowing = showing },
+                            onStatusMessage = viewModel::showStatus,
                             onOpenLiveSipWebPortal = { navController.navigate(AtuRoutes.SIP_WEB_PORTAL) },
                             onOpenLiveClass = { navController.navigate(AtuRoutes.LIVE_CLASS) },
                             onOpenELibrary = { navController.navigate(AtuRoutes.E_LIBRARY) },
@@ -443,7 +529,10 @@ private fun MainShell(
                         CampusMapScreen(
                             uiState = uiState,
                             onStatusMessage = viewModel::showStatus,
-                            onBack = { navController.popBackStack() }
+                            onBack = { navController.popBackStack() },
+                            onSaveCampusPin = viewModel::saveCampusMapPin,
+                            onMoveCampusPin = viewModel::moveCampusMapPin,
+                            onDeleteCampusPin = viewModel::deleteCampusMapPin
                         )
                     }
 

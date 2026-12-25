@@ -1,0 +1,56 @@
+name: Deploy ATU ONE Web Admin Portal
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "web-admin/**"
+      - "firebase.json"
+      - ".firebaserc"
+      - ".github/workflows/deploy-web-admin.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-hosting-web-admin
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Validate & Deploy to Firebase Hosting
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate web portal scripts and Firebase config
+        run: |
+          node --check web-admin/app.js
+          node --check web-admin/app-views.js
+          node -e "JSON.parse(require('fs').readFileSync('firebase.json','utf8')); JSON.parse(require('fs').readFileSync('.firebaserc','utf8'));"
+
+      - name: Verify Firebase service account secret is configured
+        env:
+          HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        run: |
+          if [ "$HAS_SA" != "true" ]; then
+            echo "::error::Missing GitHub secret FIREBASE_SERVICE_ACCOUNT. Add it under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Deploy web-admin to Firebase Hosting (live)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: gen-lang-client-0611988141
+          channelId: live

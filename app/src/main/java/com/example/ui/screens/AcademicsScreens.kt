@@ -33,11 +33,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,6 +47,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -75,12 +78,13 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AtuCatalog
 import com.example.data.CourseEntity
 import com.example.data.GpaSummary
-import com.example.data.PastQuestionCourse
-import com.example.data.PastQuestionPdf
+import com.example.data.PastQuestionCourseEntity
+import com.example.data.PastQuestionPdfEntity
 import com.example.ui.AtuUiState
 import com.example.ui.components.AtuBadge
 import com.example.ui.components.AtuFilterPill
 import com.example.ui.components.AtuIconCircle
+import com.example.ui.components.AtuOfflineStatusBanner
 import com.example.ui.components.AtuSectionHeader
 import com.example.ui.components.AtuSurfaceCard
 import com.example.ui.components.AtuTopBar
@@ -100,7 +104,26 @@ fun CgpaCalculatorScreen(
     var courseTitle by remember { mutableStateOf("") }
     var selectedCredits by remember { mutableIntStateOf(3) }
     var selectedGrade by remember { mutableStateOf("A") }
+    var selectedSemester by remember { mutableStateOf("Sem 1") }
+    var semesterFilter by remember { mutableStateOf("All") }
     var showScaleDialog by remember { mutableStateOf(false) }
+
+    val availableSemesters = remember(uiState.courses) {
+        com.example.utils.GpaPlannerUtils.distinctSemesters(uiState.courses)
+    }
+    val effectiveFilter = if (semesterFilter == "All" || availableSemesters.contains(semesterFilter)) {
+        semesterFilter
+    } else {
+        "All"
+    }
+    val filteredCourses = remember(uiState.courses, effectiveFilter) {
+        if (effectiveFilter == "All") uiState.courses
+        else uiState.courses.filter { it.semester.trim().ifBlank { "Sem 1" } == effectiveFilter }
+    }
+    val filteredSummary = remember(filteredCourses) {
+        AtuCatalog.calculateGpa(filteredCourses)
+    }
+    val semesterChoices = listOf("Sem 1", "Sem 2", "Sem 3")
 
     Box(
         modifier = Modifier
@@ -176,6 +199,10 @@ fun CgpaCalculatorScreen(
                             }
                         }
                     }
+                }
+
+                item {
+                    TargetGpaPlannerCard(currentSummary = uiState.gpaSummary)
                 }
 
                 item {
@@ -267,9 +294,30 @@ fun CgpaCalculatorScreen(
                                 }
                             }
 
+                            Text(
+                                text = "Semester",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.textSecondary
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                semesterChoices.forEach { sem ->
+                                    AtuFilterPill(
+                                        label = sem,
+                                        selected = selectedSemester == sem,
+                                        onClick = { selectedSemester = sem },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("cgpa_add_sem_${sem.lowercase().replace(" ", "_")}")
+                                    )
+                                }
+                            }
+
                             Button(
                                 onClick = {
-                                    onAddCourse(courseCode, courseTitle, selectedCredits, selectedGrade, "Sem 1")
+                                    onAddCourse(courseCode, courseTitle, selectedCredits, selectedGrade, selectedSemester)
                                     if (courseCode.isNotBlank() || courseTitle.isNotBlank()) {
                                         courseCode = ""
                                         courseTitle = ""
@@ -299,14 +347,51 @@ fun CgpaCalculatorScreen(
 
                 item {
                     AtuSectionHeader(
-                        title = "Your Courses (${uiState.courses.size})",
-                        subtitle = "GH/ATU Scale: A=4.0, B+=3.5, B=3.0, C+=2.5, C=2.0, D+=1.5, D=1.0, F=0",
+                        title = if (effectiveFilter == "All") {
+                            "Your Courses (${uiState.courses.size})"
+                        } else {
+                            "$effectiveFilter Courses (${filteredCourses.size})"
+                        },
+                        subtitle = if (effectiveFilter == "All") {
+                            "GH/ATU Scale: A=4.0, B+=3.5, B=3.0, C+=2.5, C=2.0, D+=1.5, D=1.0, F=0"
+                        } else {
+                            "Semester GPA: ${String.format(Locale.US, "%.2f", filteredSummary.cgpa)} • ${filteredSummary.totalCredits} Credits (${filteredSummary.classification})"
+                        },
                         actionLabel = if (uiState.courses.isNotEmpty()) "Clear All" else null,
                         onActionClick = onClearAll
                     )
                 }
 
-                if (uiState.courses.isEmpty()) {
+                if (availableSemesters.isNotEmpty()) {
+                    item {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.testTag("cgpa_semester_filter_row")
+                        ) {
+                            item {
+                                AtuFilterPill(
+                                    label = "All (${uiState.courses.size})",
+                                    selected = effectiveFilter == "All",
+                                    onClick = { semesterFilter = "All" },
+                                    modifier = Modifier.testTag("cgpa_filter_all")
+                                )
+                            }
+                            items(availableSemesters, key = { it }) { sem ->
+                                val semCount = uiState.courses.count {
+                                    it.semester.trim().ifBlank { "Sem 1" } == sem
+                                }
+                                AtuFilterPill(
+                                    label = "$sem ($semCount)",
+                                    selected = effectiveFilter == sem,
+                                    onClick = { semesterFilter = sem },
+                                    modifier = Modifier.testTag("cgpa_filter_${sem.lowercase().replace(" ", "_")}")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (filteredCourses.isEmpty()) {
                     item {
                         AtuSurfaceCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
@@ -323,7 +408,7 @@ fun CgpaCalculatorScreen(
                                     modifier = Modifier.size(40.dp)
                                 )
                                 Text(
-                                    text = "No courses added yet",
+                                    text = if (effectiveFilter == "All") "No courses added yet" else "No courses in $effectiveFilter",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = colors.textPrimary
                                 )
@@ -337,7 +422,7 @@ fun CgpaCalculatorScreen(
                         }
                     }
                 } else {
-                    items(uiState.courses, key = { it.id }) { course ->
+                    items(filteredCourses, key = { it.id }) { course ->
                         CourseRowCard(
                             course = course,
                             onDelete = { onDeleteCourse(course.id) }
@@ -537,10 +622,59 @@ fun PastQuestionsScreen(
     onToggleDownload: (paperId: String, fileName: String) -> Unit
 ) {
     val colors = AtuTheme.colors
-    var selectedCourse by remember { mutableStateOf<PastQuestionCourse?>(null) }
+    var selectedCourseId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
-    var previewPdf by remember { mutableStateOf<PastQuestionPdf?>(null) }
+    var savedOfflineOnly by remember { mutableStateOf(false) }
+    var previewPdf by remember { mutableStateOf<PastQuestionPdfEntity?>(null) }
+    var quizPdf by remember { mutableStateOf<PastQuestionPdfEntity?>(null) }
     val pdfsListState = rememberLazyListState()
+
+    val cachedCourses = remember(uiState.pastQuestionCourses) {
+        if (uiState.pastQuestionCourses.isNotEmpty()) {
+            uiState.pastQuestionCourses
+        } else {
+            AtuCatalog.pastQuestionCourses.map {
+                PastQuestionCourseEntity(
+                    id = it.id,
+                    code = it.code,
+                    title = it.title,
+                    department = it.department,
+                    level = it.level
+                )
+            }
+        }
+    }
+
+    val cachedPdfsByCourse = remember(uiState.pastQuestionPdfs, uiState.downloadedPaperIds) {
+        val rawPdfs = if (uiState.pastQuestionPdfs.isNotEmpty()) {
+            uiState.pastQuestionPdfs
+        } else {
+            AtuCatalog.pastQuestionCourses.flatMap { course ->
+                course.pdfs.map { pdf ->
+                    PastQuestionPdfEntity(
+                        id = pdf.id,
+                        courseId = course.id,
+                        fileName = pdf.fileName,
+                        semester = pdf.semester,
+                        year = pdf.year,
+                        pages = pdf.pages,
+                        sizeLabel = pdf.sizeLabel,
+                        questionsSerialized = pdf.sampleQuestions.joinToString(PastQuestionPdfEntity.QUESTION_DELIMITER),
+                        isDownloaded = uiState.downloadedPaperIds.contains(pdf.id)
+                    )
+                }
+            }
+        }
+        rawPdfs.groupBy { it.courseId }
+    }
+
+    val selectedCourse = remember(selectedCourseId, cachedCourses) {
+        cachedCourses.find { it.id == selectedCourseId }
+    }
+
+    val totalSavedPdfs = remember(cachedPdfsByCourse, uiState.downloadedPaperIds) {
+        cachedPdfsByCourse.values.flatten().count { it.isDownloaded || uiState.downloadedPaperIds.contains(it.id) }
+    }
 
     LaunchedEffect(scrollResetTick) {
         if (scrollResetTick > 0) {
@@ -554,7 +688,7 @@ fun PastQuestionsScreen(
 
     if (selectedCourse != null) {
         BackHandler {
-            selectedCourse = null
+            selectedCourseId = null
         }
     }
 
@@ -574,17 +708,33 @@ fun PastQuestionsScreen(
                     modifier = Modifier
                         .statusBarsPadding()
                         .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Past Questions",
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = colors.textPrimary
+                        )
+                        AtuBadge(
+                            text = "Cached in Room",
+                            backgroundColor = colors.success.copy(alpha = 0.16f),
+                            contentColor = colors.success,
+                            icon = Icons.Filled.CloudDone
+                        )
+                    }
                     Text(
-                        text = "Past Questions",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = colors.textPrimary
-                    )
-                    Text(
-                        text = "Select a course to view and download past question PDFs",
+                        text = "Select a course to view and save past question PDFs offline",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
+                    )
+                    AtuOfflineStatusBanner(
+                        isOnline = uiState.isOnline,
+                        cachedSummary = "${cachedCourses.size} courses • $totalSavedPdfs offline PDFs available"
                     )
                     OutlinedTextField(
                         value = searchQuery,
@@ -605,14 +755,30 @@ fun PastQuestionsScreen(
                             .fillMaxWidth()
                             .testTag("past_questions_search")
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AtuFilterPill(
+                            label = "All Courses (${cachedCourses.size})",
+                            selected = !savedOfflineOnly,
+                            onClick = { savedOfflineOnly = false }
+                        )
+                        AtuFilterPill(
+                            label = "Saved Offline ($totalSavedPdfs)",
+                            selected = savedOfflineOnly,
+                            onClick = { savedOfflineOnly = true },
+                            modifier = Modifier.testTag("pq_filter_offline")
+                        )
+                    }
                 }
 
-                val filteredCourses = remember(searchQuery) {
-                    if (searchQuery.isBlank()) AtuCatalog.pastQuestionCourses
-                    else AtuCatalog.pastQuestionCourses.filter {
-                        it.code.contains(searchQuery, ignoreCase = true) ||
-                            it.title.contains(searchQuery, ignoreCase = true) ||
-                            it.department.contains(searchQuery, ignoreCase = true)
+                val filteredCourses = remember(searchQuery, savedOfflineOnly, cachedCourses, cachedPdfsByCourse, uiState.downloadedPaperIds) {
+                    cachedCourses.filter { course ->
+                        val matchesQuery = searchQuery.isBlank() ||
+                            course.code.contains(searchQuery, ignoreCase = true) ||
+                            course.title.contains(searchQuery, ignoreCase = true) ||
+                            course.department.contains(searchQuery, ignoreCase = true)
+                        val pdfs = cachedPdfsByCourse[course.id].orEmpty()
+                        val hasSaved = pdfs.any { it.isDownloaded || uiState.downloadedPaperIds.contains(it.id) }
+                        matchesQuery && (!savedOfflineOnly || hasSaved)
                     }
                 }
 
@@ -622,74 +788,99 @@ fun PastQuestionsScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(filteredCourses, key = { it.id }) { course ->
-                        val savedCount = course.pdfs.count { uiState.downloadedPaperIds.contains(it.id) }
-                        AtuSurfaceCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("pq_course_${course.id}"),
-                            onClick = { selectedCourse = course }
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                AtuIconCircle(
-                                    icon = Icons.Filled.FolderOpen,
-                                    tint = colors.gold,
-                                    backgroundColor = colors.goldContainer,
-                                    sizeDp = 50
+                    if (filteredCourses.isEmpty()) {
+                        item {
+                            AtuSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = if (savedOfflineOnly) {
+                                        "No past question PDFs saved offline yet. Open any course and tap Download to keep PDFs offline."
+                                    } else {
+                                        "No courses match \"$searchQuery\"."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colors.textSecondary
                                 )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = course.code,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = colors.textPrimary
+                            }
+                        }
+                    } else {
+                        items(filteredCourses, key = { it.id }) { course ->
+                            val pdfs = cachedPdfsByCourse[course.id].orEmpty()
+                            val savedCount = pdfs.count { it.isDownloaded || uiState.downloadedPaperIds.contains(it.id) }
+                            AtuSurfaceCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("pq_course_${course.id}"),
+                                onClick = { selectedCourseId = course.id }
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    AtuIconCircle(
+                                        icon = Icons.Filled.FolderOpen,
+                                        tint = colors.gold,
+                                        backgroundColor = colors.goldContainer,
+                                        sizeDp = 50
                                     )
-                                    Text(
-                                        text = course.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        AtuBadge(
-                                            text = "${course.pdfs.size} PDFs",
-                                            backgroundColor = colors.blueContainer,
-                                            contentColor = colors.textPrimary
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = course.code,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = colors.textPrimary
                                         )
-                                        if (savedCount > 0) {
+                                        Text(
+                                            text = course.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = colors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             AtuBadge(
-                                                text = "$savedCount Downloaded",
-                                                backgroundColor = colors.success.copy(alpha = 0.16f),
-                                                contentColor = colors.success
+                                                text = "${pdfs.size} PDFs",
+                                                backgroundColor = colors.blueContainer,
+                                                contentColor = colors.textPrimary
                                             )
+                                            if (savedCount > 0) {
+                                                AtuBadge(
+                                                    text = "$savedCount Offline",
+                                                    backgroundColor = colors.success.copy(alpha = 0.16f),
+                                                    contentColor = colors.success
+                                                )
+                                            }
                                         }
                                     }
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = "Open ${course.code} PDFs",
+                                        tint = colors.gold
+                                    )
                                 }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = "Open ${course.code} PDFs",
-                                    tint = colors.gold
-                                )
                             }
                         }
                     }
                 }
             } else {
-                val course = selectedCourse!!
+                val coursePdfs = cachedPdfsByCourse[selectedCourse.id].orEmpty()
                 AtuTopBar(
-                    title = "${course.code} PDFs",
-                    onBack = { selectedCourse = null }
+                    title = "${selectedCourse.code} PDFs",
+                    onBack = { selectedCourseId = null }
                 )
-                Text(
-                    text = "${course.title} • ${course.level}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.goldAccent,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${selectedCourse.title} • ${selectedCourse.level}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.goldAccent
+                    )
+                    AtuOfflineStatusBanner(
+                        isOnline = uiState.isOnline,
+                        cachedSummary = "Questions & PDFs cached locally in Room"
+                    )
+                }
 
                 LazyColumn(
                     state = pdfsListState,
@@ -697,62 +888,90 @@ fun PastQuestionsScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(course.pdfs, key = { it.id }) { pdf ->
-                        val isDownloaded = uiState.downloadedPaperIds.contains(pdf.id)
+                    items(coursePdfs, key = { it.id }) { pdf ->
+                        val isDownloaded = pdf.isDownloaded || uiState.downloadedPaperIds.contains(pdf.id)
                         AtuSurfaceCard(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { previewPdf = pdf }
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                AtuIconCircle(
-                                    icon = Icons.Filled.PictureAsPdf,
-                                    tint = colors.gold,
-                                    backgroundColor = colors.goldContainer
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = pdf.fileName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = colors.textPrimary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = "${pdf.year} • ${pdf.semester} • ${pdf.pages} pages • ${pdf.sizeLabel}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = colors.textSecondary
-                                    )
-                                }
-                                Surface(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onToggleDownload(pdf.id, pdf.fileName) }
-                                        .testTag("pq_download_${pdf.id}"),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isDownloaded) colors.success.copy(alpha = 0.16f) else colors.blue,
-                                    border = if (isDownloaded) BorderStroke(1.dp, colors.success) else null
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    AtuIconCircle(
+                                        icon = Icons.Filled.PictureAsPdf,
+                                        tint = colors.gold,
+                                        backgroundColor = colors.goldContainer
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = pdf.fileName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colors.textPrimary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = "${pdf.year} • ${pdf.semester} • ${pdf.pages} pages • ${pdf.sizeLabel}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { quizPdf = pdf },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, colors.gold),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("pq_quiz_${pdf.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Quiz,
+                                            contentDescription = null,
+                                            tint = colors.goldAccent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Quick Quiz",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colors.goldAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Button(
+                                        onClick = { onToggleDownload(pdf.id, pdf.fileName) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isDownloaded) colors.success.copy(alpha = 0.16f) else colors.blue,
+                                            contentColor = if (isDownloaded) colors.success else Color.White
+                                        ),
+                                        border = if (isDownloaded) BorderStroke(1.dp, colors.success) else null,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("pq_download_${pdf.id}")
                                     ) {
                                         Icon(
                                             imageVector = if (isDownloaded) Icons.Filled.CheckCircle else Icons.Filled.Download,
-                                            contentDescription = if (isDownloaded) "Downloaded" else "Download PDF",
-                                            tint = if (isDownloaded) colors.success else Color.White,
+                                            contentDescription = if (isDownloaded) "Saved offline" else "Download PDF",
                                             modifier = Modifier.size(16.dp)
                                         )
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = if (isDownloaded) "Saved" else "Download",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isDownloaded) colors.success else Color.White,
-                                            fontWeight = FontWeight.SemiBold
+                                            text = if (isDownloaded) "Offline" else "Download",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -765,7 +984,7 @@ fun PastQuestionsScreen(
     }
 
     previewPdf?.let { pdf ->
-        val isDownloaded = uiState.downloadedPaperIds.contains(pdf.id)
+        val isDownloaded = pdf.isDownloaded || uiState.downloadedPaperIds.contains(pdf.id)
         AlertDialog(
             onDismissRequest = { previewPdf = null },
             containerColor = colors.card,
@@ -773,11 +992,12 @@ fun PastQuestionsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "${pdf.year} • ${pdf.semester} • ${pdf.pages} pages",
+                        text = "${pdf.year} • ${pdf.semester} • ${pdf.pages} pages" +
+                            if (isDownloaded) " • Offline Ready" else "",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.blue
+                        color = if (isDownloaded) colors.success else colors.blue
                     )
-                    pdf.sampleQuestions.forEach { q ->
+                    pdf.sampleQuestionsList().forEach { q ->
                         Surface(
                             color = colors.input,
                             shape = RoundedCornerShape(10.dp),
@@ -794,21 +1014,46 @@ fun PastQuestionsScreen(
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        onToggleDownload(pdf.id, pdf.fileName)
-                        previewPdf = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.blue, contentColor = Color.White)
-                ) {
-                    Text(if (isDownloaded) "Remove Offline" else "Download PDF")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            quizPdf = pdf
+                            previewPdf = null
+                        },
+                        border = BorderStroke(1.dp, colors.gold),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text("Quiz", color = colors.goldAccent, fontWeight = FontWeight.Bold)
+                    }
+                    Button(
+                        onClick = {
+                            onToggleDownload(pdf.id, pdf.fileName)
+                            previewPdf = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.blue, contentColor = Color.White),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text(if (isDownloaded) "Remove" else "Download")
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { previewPdf = null }) {
+                TextButton(
+                    onClick = { previewPdf = null },
+                    modifier = Modifier.height(48.dp)
+                ) {
                     Text("Close", color = colors.textSecondary)
                 }
             }
+        )
+    }
+
+    quizPdf?.let { pdf ->
+        val courseCode = cachedCourses.find { it.id == pdf.courseId }?.code ?: "ATU"
+        PastQuestionQuizDialog(
+            courseCode = courseCode,
+            pdf = pdf,
+            onDismiss = { quizPdf = null }
         )
     }
 }

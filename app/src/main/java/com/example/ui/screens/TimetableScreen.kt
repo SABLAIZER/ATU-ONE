@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EventNote
 import androidx.compose.material.icons.filled.LocationOn
@@ -64,10 +65,16 @@ import com.example.data.TimetableClassEntity
 import com.example.ui.AtuUiState
 import com.example.ui.components.AtuBadge
 import com.example.ui.components.AtuFilterPill
+import com.example.ui.components.AtuOfflineStatusBanner
 import com.example.ui.components.AtuSurfaceCard
 import com.example.ui.theme.AtuGold
 import com.example.ui.theme.AtuNavyDeep
 import com.example.ui.theme.AtuTheme
+import com.example.utils.TimetableUtils
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.filled.Directions
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Surface
 
 @Composable
 fun TimetableScreen(
@@ -103,6 +110,10 @@ fun TimetableScreen(
         }
     }
 
+    val nextClassInfo = remember(uiState.timetableClasses, uiState.campusLocations) {
+        TimetableUtils.findNextClass(uiState.timetableClasses, uiState.campusLocations)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -124,12 +135,12 @@ fun TimetableScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Timetable",
+                        text = "My Timetable",
                         style = MaterialTheme.typography.headlineLarge,
                         color = colors.textPrimary
                     )
                     Text(
-                        text = "Applied Informatics • Level 100 (Mon–Fri + Planner Sync)",
+                        text = "${uiState.session.program} • ${uiState.session.level} (Mon–Fri + Planner Sync)",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.goldAccent
                     )
@@ -184,7 +195,105 @@ fun TimetableScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            nextClassInfo?.let { info ->
+                val accent = when {
+                    info.isLiveNow -> colors.success
+                    info.startsSoon -> colors.gold
+                    else -> colors.blue
+                }
+                AtuSurfaceCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("timetable_next_class_card"),
+                    borderColor = accent.copy(alpha = 0.7f)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                AtuBadge(
+                                    text = info.statusLabel,
+                                    backgroundColor = accent.copy(alpha = 0.16f),
+                                    contentColor = if (info.startsSoon) colors.goldAccent else accent
+                                )
+                                if (info.matchedLocation?.hardToFind == true) {
+                                    AtuBadge(
+                                        text = "Hard to Find",
+                                        backgroundColor = Color(0xFFFF9800).copy(alpha = 0.2f),
+                                        contentColor = Color(0xFFFF9800),
+                                        icon = Icons.Filled.WarningAmber
+                                    )
+                                }
+                            }
+                            Text(
+                                text = info.entry.dayOfWeek,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textMuted,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = "${info.entry.courseCode} • ${info.entry.courseTitle}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${info.entry.timeSlot} • ${info.entry.room}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                                info.matchedLocation?.let { loc ->
+                                    if (loc.floorLevel.isNotBlank() || loc.landmarkHint.isNotBlank()) {
+                                        Text(
+                                            text = listOf(loc.floorLevel, loc.landmarkHint)
+                                                .filter { it.isNotBlank() }
+                                                .joinToString(" • "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.goldAccent
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = { onOpenLocationOnMap(info.entry.room) },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.blue,
+                                    contentColor = Color.White
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("timetable_next_class_map_button")
+                            ) {
+                                Icon(Icons.Filled.Directions, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Find on Map", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
 
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -200,6 +309,29 @@ fun TimetableScreen(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
+
+            if (!uiState.isOnline) {
+                AtuOfflineStatusBanner(
+                    isOnline = uiState.isOnline,
+                    cachedSummary = "${uiState.timetableClasses.size} classes & planner deadlines saved offline",
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            } else {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AtuBadge(
+                        text = "${uiState.timetableClasses.size} Entries Cached in Room",
+                        backgroundColor = colors.success.copy(alpha = 0.14f),
+                        contentColor = colors.success,
+                        icon = Icons.Filled.CloudDone
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             if (dayClasses.isEmpty()) {
                 Box(
@@ -327,7 +459,13 @@ private fun TimetableClassCard(
                         backgroundColor = colors.goldContainer,
                         contentColor = colors.goldAccent
                     )
-                    Box(modifier = Modifier.clickable(onClick = onLocateRoom)) {
+                    Surface(
+                        onClick = onLocateRoom,
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(0.dp, Color.Transparent),
+                        modifier = Modifier.minimumInteractiveComponentSize()
+                    ) {
                         AtuBadge(
                             text = item.room,
                             backgroundColor = colors.blueContainer,

@@ -50,6 +50,9 @@ interface AtuDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransactions(txs: List<WalletTransactionEntity>)
 
+    @Query("DELETE FROM wallet_transactions")
+    suspend fun clearTransactions()
+
     // Bookmarks & Event RSVPs
     @Query("SELECT itemId FROM campus_bookmarks")
     fun observeBookmarkIds(): Flow<List<String>>
@@ -92,6 +95,9 @@ interface AtuDao {
     @Query("UPDATE timetable_classes SET reminderEnabled = :enabled WHERE id = :id")
     suspend fun updateTimetableReminder(id: Int, enabled: Boolean)
 
+    @Query("DELETE FROM timetable_classes WHERE entryType = 'CLASS' AND isUserCustom = 0")
+    suspend fun deleteSeededTimetableClasses()
+
     @Query("DELETE FROM timetable_classes WHERE id = :id")
     suspend fun deleteTimetableClassById(id: Int)
 
@@ -124,11 +130,39 @@ interface AtuDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLibraryBooks(books: List<LibraryBookEntity>)
 
+    @Query("SELECT * FROM library_books WHERE id = :bookId LIMIT 1")
+    suspend fun getLibraryBookById(bookId: String): LibraryBookEntity?
+
+    @Query("SELECT id FROM library_books WHERE isSaved = 1")
+    suspend fun getSavedLibraryBookIds(): List<String>
+
+    @Query("UPDATE library_books SET isSaved = 0")
+    suspend fun clearAllSavedLibraryBooks()
+
+    @Query("UPDATE library_books SET isSaved = 1 WHERE id IN (:bookIds)")
+    suspend fun markLibraryBooksSaved(bookIds: List<String>)
+
+    @Query("SELECT COUNT(*) FROM library_books WHERE isDownloaded = 1")
+    suspend fun getDownloadedLibraryBookCount(): Int
+
     @Query("UPDATE library_books SET isSaved = :saved WHERE id = :bookId")
     suspend fun updateLibraryBookSaved(bookId: String, saved: Boolean)
 
     @Query("UPDATE library_books SET isDownloaded = 1, downloads = downloads + 1 WHERE id = :bookId")
     suspend fun incrementLibraryBookDownload(bookId: String)
+
+    @Query(
+        "UPDATE library_books SET isDownloaded = :downloaded, " +
+            "downloads = CASE WHEN :incrementDownloads THEN downloads + 1 ELSE downloads END, " +
+            "cachedFilePath = :cachedFilePath, downloadedAt = :downloadedAt WHERE id = :bookId"
+    )
+    suspend fun updateLibraryBookOfflineState(
+        bookId: String,
+        downloaded: Boolean,
+        incrementDownloads: Boolean,
+        cachedFilePath: String,
+        downloadedAt: Long
+    )
 
     // E-Library Top Uploaders Leaderboard
     @Query("SELECT * FROM library_leaderboard ORDER BY points DESC, booksUploaded DESC, updatedAt DESC")
@@ -145,4 +179,125 @@ interface AtuDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUploaders(uploaders: List<UploaderLeaderboardEntity>)
+
+    // Cached Past Questions (Courses & PDFs)
+    @Query("SELECT * FROM cached_pq_courses ORDER BY code ASC")
+    fun observePastQuestionCourses(): Flow<List<PastQuestionCourseEntity>>
+
+    @Query("SELECT COUNT(*) FROM cached_pq_courses")
+    suspend fun getPastQuestionCourseCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPastQuestionCourses(courses: List<PastQuestionCourseEntity>)
+
+    @Query("SELECT * FROM cached_pq_pdfs ORDER BY year DESC, fileName ASC")
+    fun observePastQuestionPdfs(): Flow<List<PastQuestionPdfEntity>>
+
+    @Query("SELECT COUNT(*) FROM cached_pq_pdfs")
+    suspend fun getPastQuestionPdfCount(): Int
+
+    @Query("SELECT COUNT(*) FROM cached_pq_pdfs WHERE isDownloaded = 1")
+    suspend fun getDownloadedPastQuestionPdfCount(): Int
+
+    @Query("SELECT * FROM cached_pq_pdfs WHERE id = :pdfId LIMIT 1")
+    suspend fun getPastQuestionPdfById(pdfId: String): PastQuestionPdfEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPastQuestionPdfs(pdfs: List<PastQuestionPdfEntity>)
+
+    @Query("UPDATE cached_pq_pdfs SET isDownloaded = :downloaded, cachedFilePath = :cachedFilePath, cachedAt = :cachedAt WHERE id = :pdfId")
+    suspend fun updatePastQuestionPdfOffline(
+        pdfId: String,
+        downloaded: Boolean,
+        cachedFilePath: String,
+        cachedAt: Long
+    )
+
+    // Cache Sync Metadata
+    @Query("SELECT * FROM cache_sync_status ORDER BY cacheKey ASC")
+    fun observeCacheSyncStatuses(): Flow<List<CacheSyncStatusEntity>>
+
+    @Query("SELECT COUNT(*) FROM cache_sync_status")
+    suspend fun getCacheSyncStatusCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCacheSyncStatus(status: CacheSyncStatusEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCacheSyncStatuses(statuses: List<CacheSyncStatusEntity>)
+
+    @Query("DELETE FROM library_books WHERE id = :bookId")
+    suspend fun deleteLibraryBookById(bookId: String)
+
+    // Campus Announcements (Admin-managed + seeded)
+    @Query("SELECT * FROM campus_announcements ORDER BY isUrgent DESC, createdAt DESC")
+    fun observeAnnouncements(): Flow<List<AnnouncementEntity>>
+
+    @Query("SELECT COUNT(*) FROM campus_announcements")
+    suspend fun getAnnouncementCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAnnouncement(item: AnnouncementEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAnnouncements(items: List<AnnouncementEntity>)
+
+    @Query("DELETE FROM campus_announcements WHERE id = :id")
+    suspend fun deleteAnnouncementById(id: String)
+
+    // Campus Hostels (Admin-managed + seeded)
+    @Query("SELECT * FROM campus_hostels ORDER BY createdAt DESC")
+    fun observeHostels(): Flow<List<HostelEntity>>
+
+    @Query("SELECT COUNT(*) FROM campus_hostels")
+    suspend fun getHostelCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHostel(item: HostelEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHostels(items: List<HostelEntity>)
+
+    @Query("DELETE FROM campus_hostels WHERE id = :id")
+    suspend fun deleteHostelById(id: String)
+
+    // Live Classes (Admin-managed + seeded)
+    @Query("SELECT * FROM live_classes ORDER BY startHour ASC, createdAt DESC")
+    fun observeLiveClasses(): Flow<List<LiveClassEntity>>
+
+    @Query("SELECT COUNT(*) FROM live_classes")
+    suspend fun getLiveClassCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLiveClass(item: LiveClassEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertLiveClasses(items: List<LiveClassEntity>)
+
+    @Query("UPDATE live_classes SET statusName = :statusName WHERE id = :id")
+    suspend fun updateLiveClassStatus(id: String, statusName: String)
+
+    @Query("DELETE FROM live_classes WHERE id = :id")
+    suspend fun deleteLiveClassById(id: String)
+
+    // Campus Map Locations (Admin-managed + seeded)
+    @Query("SELECT * FROM campus_locations ORDER BY isCibt ASC, name ASC")
+    fun observeCampusLocations(): Flow<List<CampusLocationEntity>>
+
+    @Query("SELECT COUNT(*) FROM campus_locations")
+    suspend fun getCampusLocationCount(): Int
+
+    @Query("SELECT id FROM campus_locations")
+    suspend fun getCampusLocationIds(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCampusLocation(item: CampusLocationEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCampusLocations(items: List<CampusLocationEntity>)
+
+    @Query("DELETE FROM campus_locations WHERE id = :id")
+    suspend fun deleteCampusLocationById(id: String)
 }
+
+

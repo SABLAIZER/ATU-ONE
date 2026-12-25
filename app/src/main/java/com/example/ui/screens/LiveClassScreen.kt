@@ -213,6 +213,7 @@ private fun LiveClassLobby(
     val context = LocalContext.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var showJoinDialog by remember { mutableStateOf(false) }
+    var selectedFilter by remember { mutableStateOf("All") }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -236,12 +237,37 @@ private fun LiveClassLobby(
         }
     }
 
-    val todayClasses = remember(uiState.timetableClasses) {
-        AtuCatalog.buildTodayLiveClasses(uiState.timetableClasses)
+    val todayClasses = remember(uiState.liveClasses, uiState.timetableClasses) {
+        val dynamicTimetable = AtuCatalog.buildTodayLiveClasses(uiState.timetableClasses)
+        if (uiState.liveClasses.isEmpty()) {
+            dynamicTimetable
+        } else {
+            val existingCodes = uiState.liveClasses.map { it.courseCode.uppercase() }.toSet()
+            val extra = dynamicTimetable.filterNot { existingCodes.contains(it.courseCode.uppercase()) }
+            uiState.liveClasses + extra
+        }
     }
     val armedCount = remember(todayClasses, uiState.session.notificationsEnabled, uiState.session.mutedLiveClassIds) {
         if (!uiState.session.notificationsEnabled) 0
         else todayClasses.count { !uiState.session.mutedLiveClassIds.contains(it.id) }
+    }
+    val liveFilterOptions = listOf("All", "Live Now", "Upcoming", "Alerts On", "Muted")
+    val filteredClasses = remember(
+        todayClasses,
+        selectedFilter,
+        uiState.session.notificationsEnabled,
+        uiState.session.mutedLiveClassIds
+    ) {
+        todayClasses.filter { cls ->
+            val isAlertArmed = uiState.session.notificationsEnabled && !uiState.session.mutedLiveClassIds.contains(cls.id)
+            when (selectedFilter) {
+                "Live Now" -> cls.status == LiveClassStatus.LIVE_NOW
+                "Upcoming" -> cls.status == LiveClassStatus.UPCOMING
+                "Alerts On" -> isAlertArmed
+                "Muted" -> !isAlertArmed
+                else -> true
+            }
+        }
     }
 
     Box(
@@ -361,7 +387,7 @@ private fun LiveClassLobby(
                                 border = BorderStroke(1.dp, colors.blue.copy(alpha = 0.6f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(42.dp)
+                                    .height(48.dp)
                                     .testTag("live_test_alert_button")
                             ) {
                                 Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = colors.blue, modifier = Modifier.size(16.dp))
@@ -445,11 +471,62 @@ private fun LiveClassLobby(
                 item {
                     AtuSectionHeader(
                         title = "Today's Live Classes",
-                        subtitle = "Synced from your ATU Timetable • Tap to enter room"
+                        subtitle = "${filteredClasses.size} of ${todayClasses.size} shown • $armedCount with 15-min reminders active"
                     )
                 }
 
-                items(todayClasses, key = { it.id }) { item ->
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(liveFilterOptions) { option ->
+                            AtuFilterPill(
+                                label = option,
+                                selected = selectedFilter == option,
+                                onClick = { selectedFilter = option },
+                                modifier = Modifier.testTag("live_filter_${option.lowercase().replace(" ", "_")}")
+                            )
+                        }
+                    }
+                }
+
+                if (filteredClasses.isEmpty()) {
+                    item {
+                        AtuSurfaceCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("live_empty_filter_state")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "No classes match \"$selectedFilter\"",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Switch filters to see all scheduled VClass sessions.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                                OutlinedButton(
+                                    onClick = { selectedFilter = "All" },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.gold),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Show All Classes", color = colors.goldAccent, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                items(filteredClasses, key = { it.id }) { item ->
                     val isAlertArmed = uiState.session.notificationsEnabled && !uiState.session.mutedLiveClassIds.contains(item.id)
                     LiveScheduleCard(
                         item = item,
@@ -479,6 +556,15 @@ private fun LiveClassLobby(
                             val link = AtuCatalog.jitsiMeetingUrl(item.roomName)
                             clipboard.setText(AnnotatedString(link))
                             onStatusMessage("Copied ${item.courseCode} room link")
+                        },
+                        onShareLink = {
+                            val text = com.example.utils.ShareTextUtils.buildLiveClassShareText(item)
+                            com.example.utils.ShareTextUtils.sharePlainText(
+                                context = context,
+                                text = text,
+                                chooserTitle = "Share ${item.courseCode} Live Class",
+                                onFallback = { onStatusMessage("Unable to open share sheet right now") }
+                            )
                         },
                         onOpenExternal = {
                             val link = AtuCatalog.jitsiMeetingUrl(item.roomName)
@@ -601,6 +687,7 @@ private fun LiveScheduleCard(
     onToggleAlert: () -> Unit,
     onJoin: () -> Unit,
     onCopyLink: () -> Unit,
+    onShareLink: () -> Unit,
     onOpenExternal: () -> Unit
 ) {
     val colors = AtuTheme.colors
@@ -642,6 +729,11 @@ private fun LiveScheduleCard(
                         backgroundColor = statusBg,
                         contentColor = statusFg
                     )
+                    AtuBadge(
+                        text = if (alertEnabled) "15m ON" else "Muted",
+                        backgroundColor = if (alertEnabled) colors.goldContainer else colors.input,
+                        contentColor = if (alertEnabled) colors.goldAccent else colors.textMuted
+                    )
                 }
                 if (item.participantsCount > 0) {
                     Row(
@@ -680,7 +772,7 @@ private fun LiveScheduleCard(
                     onClick = onJoin,
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp),
+                        .height(48.dp),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (item.status == LiveClassStatus.ENDED) colors.input else colors.blue,
@@ -691,9 +783,9 @@ private fun LiveScheduleCard(
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = when (item.status) {
-                            LiveClassStatus.LIVE_NOW -> "Join Live Room"
-                            LiveClassStatus.UPCOMING -> "Enter Waiting Room"
-                            LiveClassStatus.ENDED -> "Reopen Room"
+                            LiveClassStatus.LIVE_NOW -> "Join Live"
+                            LiveClassStatus.UPCOMING -> "Waiting Room"
+                            LiveClassStatus.ENDED -> "Reopen"
                         },
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
@@ -710,6 +802,14 @@ private fun LiveScheduleCard(
                         contentDescription = if (alertEnabled) "Mute 15-min class alert" else "Enable 15-min class alert",
                         tint = if (alertEnabled) colors.gold else colors.textMuted
                     )
+                }
+                IconButton(
+                    onClick = onShareLink,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("live_share_${item.courseCode}")
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = "Share live class link", tint = colors.success)
                 }
                 IconButton(
                     onClick = onCopyLink,

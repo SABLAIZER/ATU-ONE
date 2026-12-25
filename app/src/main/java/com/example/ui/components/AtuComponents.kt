@@ -1,7 +1,10 @@
 package com.example.ui.components
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.School
@@ -31,16 +35,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.theme.AtuTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun AtuThemeToggleButton(
@@ -293,6 +307,99 @@ fun AtuIconCircle(
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size((sizeDp * 0.52f).dp)
+        )
+    }
+}
+
+@Composable
+fun AtuOfflineStatusBanner(
+    isOnline: Boolean,
+    cachedSummary: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = AtuTheme.colors
+    if (!isOnline) {
+        Surface(
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("offline_mode_banner"),
+            shape = RoundedCornerShape(12.dp),
+            color = colors.goldContainer,
+            border = BorderStroke(1.dp, colors.gold.copy(alpha = 0.65f))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CloudOff,
+                    contentDescription = "Offline mode active",
+                    tint = colors.goldAccent,
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Offline Mode • Reading Room Cache",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.goldAccent,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = cachedSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AtuStudentAvatar(
+    photoPath: String,
+    contentDescription: String,
+    sizeDp: Int,
+    modifier: Modifier = Modifier
+) {
+    val customBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = photoPath) {
+        value = if (photoPath.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = File(photoPath)
+                    if (file.exists()) {
+                        BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
+                    } else {
+                        null
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+
+    val avatarModifier = modifier
+        .size(sizeDp.dp)
+        .clip(CircleShape)
+        .border(2.dp, AtuTheme.colors.gold, CircleShape)
+
+    if (customBitmap != null) {
+        Image(
+            bitmap = customBitmap!!,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = avatarModifier
+        )
+    } else {
+        Image(
+            painter = painterResource(id = R.drawable.img_student_avatar),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = avatarModifier
         )
     }
 }

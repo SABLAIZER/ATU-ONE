@@ -1,0 +1,306 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "ATU ONE student account profile, wallet balance, and saved E-Library book IDs synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owning student." },
+        "fullName": { "type": "string", "description": "Student full name." },
+        "studentId": { "type": "string", "description": "Official ATU Student ID number." },
+        "program": { "type": "string", "description": "Student academic programme at ATU." },
+        "level": { "type": "string", "description": "Academic level (Level 100 - Level 400)." },
+        "phoneNumber": { "type": "string", "description": "Student phone or MoMo number." },
+        "email": { "type": "string", "description": "Student email address." },
+        "pinSalt": { "type": "string", "description": "Random salt for the student's 4-digit PIN hash." },
+        "pinHash": { "type": "string", "description": "SHA-256 salted hash of the student's 4-digit PIN." },
+        "walletBalanceGhs": { "type": "number", "description": "Current wallet balance in GHS." },
+        "feesPaidGhs": { "type": "number", "description": "Total tuition fees paid in GHS." },
+        "totalFeesGhs": { "type": "number", "description": "Total semester tuition fees in GHS." },
+        "savedBookIds": { "type": "array", "description": "Bounded list of saved E-Library book IDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId", "fullName", "studentId", "program", "level", "phoneNumber",
+        "walletBalanceGhs", "feesPaidGhs", "totalFeesGhs", "savedBookIds",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Student wallet transaction record synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owning student UID." },
+        "title": { "type": "string", "description": "Transaction title." },
+        "subtitle": { "type": "string", "description": "Transaction detail or network label." },
+        "amountGhs": { "type": "number", "description": "Amount in GHS." },
+        "credit": { "type": "boolean", "description": "True for top-ups/credits, false for debits." },
+        "createdAtMillis": { "type": "integer", "description": "Client display timestamp in epoch milliseconds." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId", "title", "subtitle", "amountGhs", "credit",
+        "createdAtMillis", "createdAt", "updatedAt"
+      ]
+    },
+    "TimetableEntry": {
+      "title": "TimetableEntry",
+      "description": "Synced timetable class or semester planner event belonging to a student.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owning student UID." },
+        "dayOfWeek": { "type": "string", "description": "Mon - Fri day label." },
+        "courseCode": { "type": "string", "description": "Course code." },
+        "courseTitle": { "type": "string", "description": "Course or event title." },
+        "timeSlot": { "type": "string", "description": "Class or exam time range." },
+        "lecturer": { "type": "string", "description": "Lecturer name or event kind." },
+        "room": { "type": "string", "description": "Room or campus venue." },
+        "entryType": { "type": "string", "enum": ["CLASS", "EXAM", "DEADLINE"], "description": "Type of timetable entry." },
+        "eventDateLabel": { "type": "string", "description": "Formatted date label for planner events." },
+        "eventTimestampMillis": { "type": "integer", "description": "Event timestamp in epoch millis." },
+        "reminderEnabled": { "type": "boolean", "description": "Whether 15-min notification alerts are enabled." },
+        "reminderLeadMinutes": { "type": "integer", "description": "Reminder lead minutes." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": [
+        "userId", "dayOfWeek", "courseCode", "courseTitle", "timeSlot",
+        "lecturer", "room", "entryType", "eventDateLabel", "eventTimestampMillis",
+        "reminderEnabled", "reminderLeadMinutes", "createdAt", "updatedAt"
+      ]
+    },
+    "CampusAnnouncement": {
+      "title": "CampusAnnouncement",
+      "description": "Official ATU announcement published from Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Announcement headline." },
+        "category": { "type": "string", "description": "Academics, Events, Exams, or Campus." },
+        "dateLabel": { "type": "string", "description": "Date and time label." },
+        "location": { "type": "string", "description": "Venue or portal reference." },
+        "summary": { "type": "string", "description": "Short announcement summary." },
+        "fullDetails": { "type": "string", "description": "Full notice body." },
+        "urgent": { "type": "boolean", "description": "Urgent alert highlight." },
+        "createdBy": { "type": "string", "description": "Admin UID who created the notice." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "dateLabel", "location", "summary", "fullDetails", "urgent", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminLibraryBook": {
+      "title": "AdminLibraryBook",
+      "description": "Official E-Library resource published by Admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "authorOrUploader": { "type": "string" },
+        "courseCode": { "type": "string" },
+        "level": { "type": "string" },
+        "category": { "type": "string" },
+        "pages": { "type": "integer" },
+        "description": { "type": "string" },
+        "driveLink": { "type": "string" },
+        "coverColorHex": { "type": "integer" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "authorOrUploader", "courseCode", "level", "category", "pages", "description", "driveLink", "coverColorHex", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminHostel": {
+      "title": "AdminHostel",
+      "description": "Verified student hostel published from Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "distanceLabel": { "type": "string" },
+        "pricePerSemesterGhs": { "type": "integer" },
+        "badge": { "type": "string" },
+        "amenitiesLabel": { "type": "string" },
+        "nearTudu": { "type": "boolean" },
+        "availableNow": { "type": "boolean" },
+        "phone": { "type": "string" },
+        "whatsappDigits": { "type": "string" },
+        "address": { "type": "string" },
+        "description": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "distanceLabel", "pricePerSemesterGhs", "badge", "amenitiesLabel", "nearTudu", "availableNow", "phone", "whatsappDigits", "address", "description", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminLiveClass": {
+      "title": "AdminLiveClass",
+      "description": "Official VClass Jitsi live session scheduled by Admin.",
+      "type": "object",
+      "properties": {
+        "courseCode": { "type": "string" },
+        "courseTitle": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "lecturer": { "type": "string" },
+        "level": { "type": "string" },
+        "roomName": { "type": "string" },
+        "status": { "type": "string", "enum": ["LIVE_NOW", "UPCOMING", "ENDED"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseCode", "courseTitle", "timeLabel", "lecturer", "level", "roomName", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DeviceToken": {
+      "title": "DeviceToken",
+      "description": "Student device FCM registration token and alert topic subscriptions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fcmToken": { "type": "string" },
+        "platform": { "type": "string", "enum": ["ANDROID"] },
+        "campusNewsAlertsEnabled": { "type": "boolean" },
+        "deadlineAlertsEnabled": { "type": "boolean" },
+        "programTopic": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fcmToken", "platform", "campusNewsAlertsEnabled", "deadlineAlertsEnabled", "programTopic", "createdAt", "updatedAt"]
+    },
+    "LecturerProfile": {
+      "title": "LecturerProfile",
+      "description": "Approved ATU lecturer granted access by Admin to send class-scoped alerts.",
+      "type": "object",
+      "properties": {
+        "lecturerUid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "department": { "type": "string" },
+        "assignedCourses": { "type": "array" },
+        "active": { "type": "boolean" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lecturerUid", "fullName", "email", "department", "assignedCourses", "active", "grantedBy", "createdAt", "updatedAt"]
+    },
+    "SellerProfile": {
+      "title": "SellerProfile",
+      "description": "Approved student marketplace seller verified by Admin.",
+      "type": "object",
+      "properties": {
+        "sellerUid": { "type": "string" },
+        "fullName": { "type": "string" },
+        "studentId": { "type": "string" },
+        "businessName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "active": { "type": "boolean" },
+        "approvedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerUid", "fullName", "studentId", "businessName", "phoneNumber", "active", "approvedBy", "createdAt", "updatedAt"]
+    },
+    "CampusLocation": {
+      "title": "CampusLocation",
+      "description": "Custom or official ATU campus map location managed by Admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "shortLabel": { "type": "string" },
+        "category": { "type": "string" },
+        "cibt": { "type": "boolean" },
+        "mapX": { "type": "number" },
+        "mapY": { "type": "number" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "walkMinutesFromGate": { "type": "integer" },
+        "distanceLabel": { "type": "string" },
+        "openHours": { "type": "string" },
+        "roomsAndServices": { "type": "string" },
+        "directionsSummary": { "type": "string" },
+        "stepsFromGate": { "type": "array" },
+        "hardToFind": { "type": "boolean" },
+        "floorLevel": { "type": "string" },
+        "landmarkHint": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "shortLabel", "category", "cibt", "mapX", "mapY", "latitude", "longitude", "walkMinutesFromGate", "distanceLabel", "openHours", "roomsAndServices", "directionsSummary", "stepsFromGate", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PushAlert": {
+      "title": "PushAlert",
+      "description": "Campus-wide Admin alert or class-scoped Lecturer alert delivered live via Firestore.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "alertType": { "type": "string", "enum": ["CAMPUS_NEWS", "DEADLINE"] },
+        "topic": { "type": "string" },
+        "targetRoute": { "type": "string" },
+        "urgent": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["QUEUED", "SENT"] },
+        "audienceScope": { "type": "string", "enum": ["ALL", "CLASS"] },
+        "courseCode": { "type": "string" },
+        "targetProgram": { "type": "string" },
+        "targetLevel": { "type": "string" },
+        "createdByRole": { "type": "string", "enum": ["ADMIN", "LECTURER"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "alertType", "topic", "targetRoute", "urgent", "status", "audienceScope", "courseCode", "targetProgram", "targetLevel", "createdByRole", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Per-user ATU ONE account, wallet, and saved books document."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Per-user wallet transaction history."
+    },
+    "/users/{userId}/timetable/{entryId}": {
+      "schema": { "$ref": "#/entities/TimetableEntry" },
+      "description": "Per-user timetable classes and semester planner events."
+    },
+    "/announcements/{annId}": {
+      "schema": { "$ref": "#/entities/CampusAnnouncement" },
+      "description": "Campus announcements managed via Admin Dashboard."
+    },
+    "/library_books/{bookId}": {
+      "schema": { "$ref": "#/entities/AdminLibraryBook" },
+      "description": "Official E-Library books published via Admin Dashboard."
+    },
+    "/hostels/{hostelId}": {
+      "schema": { "$ref": "#/entities/AdminHostel" },
+      "description": "Verified hostels published via Admin Dashboard."
+    },
+    "/live_classes/{classId}": {
+      "schema": { "$ref": "#/entities/AdminLiveClass" },
+      "description": "Official Jitsi live classes scheduled via Admin Dashboard."
+    },
+    "/users/{userId}/devices/{deviceId}": {
+      "schema": { "$ref": "#/entities/DeviceToken" },
+      "description": "Per-user FCM registration tokens and push topic preferences."
+    },
+    "/lecturers/{lecturerUid}": {
+      "schema": { "$ref": "#/entities/LecturerProfile" },
+      "description": "Admin-approved lecturer accounts allowed to send class-scoped alerts."
+    },
+    "/sellers/{sellerUid}": {
+      "schema": { "$ref": "#/entities/SellerProfile" },
+      "description": "Admin-approved verified student marketplace sellers."
+    },
+    "/campus_locations/{locationId}": {
+      "schema": { "$ref": "#/entities/CampusLocation" },
+      "description": "Campus map buildings and locations managed by Admin."
+    },
+    "/push_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PushAlert" },
+      "description": "Campus-wide Admin alerts and class-scoped Lecturer alerts delivered live via Firestore."
+    }
+  }
+}

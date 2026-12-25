@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ATU ONE — Web Management System</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-mark">ATU</div>
+      <h1>ATU ONE Admin Portal</h1>
+      <p>
+        Separate web management console for authorized administrators and approved lecturers.
+        Sign in with your verified Google account to manage access, help students, and control the app.
+      </p>
+
+      <div id="auth-error" class="alert-box hidden"></div>
+
+      <button id="google-signin-btn" class="btn btn-primary" style="width: 100%; padding: 13px 16px; font-size: 15px;">
+        Sign in with Google
+      </button>
+
+      <div id="config-setup" class="config-box hidden">
+        <label for="firebase-config-input">
+          Paste your Firebase Web Config JSON (used in memory only — never hardcoded in source):
+        </label>
+        <textarea
+          id="firebase-config-input"
+          placeholder='{"apiKey":"...","authDomain":"gen-lang-client-0611988141.firebaseapp.com","projectId":"gen-lang-client-0611988141","appId":"..."}'
+        ></textarea>
+        <button id="apply-config-btn" class="btn btn-blue" style="width: 100%; margin-top: 10px;">
+          Connect Firebase Project
+        </button>
+      </div>
+
+      <p class="auth-note">
+        Protected by Google Sign-In &amp; server-side Firestore security rules.<br />
+        Database: <code>ai-studio-android-atuone-94997345-640a-497e-aab1-6431a038fb4e</code>
+      </p>
+    </div>
+  </section>
+
+  <div id="app-shell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark small">ATU</div>
+        <div>
+          <strong>ATU ONE</strong>
+          <span id="role-label">Admin Console</span>
+        </div>
+      </div>
+
+      <nav class="nav-group" id="nav-overview-group">
+        <div class="nav-group-label">Console</div>
+        <button class="nav-btn active" data-section="overview">Overview</button>
+        <button class="nav-btn" data-section="alerts">Push Alerts <span class="nav-count" id="count-alerts">0</span></button>
+      </nav>
+
+      <nav class="nav-group admin-only" id="nav-access-group">
+        <div class="nav-group-label">Access &amp; Support</div>
+        <button class="nav-btn" data-section="tickets">Support Tickets <span class="nav-count" id="count-tickets">0</span></button>
+        <button class="nav-btn" data-section="students">Students <span class="nav-count" id="count-students">0</span></button>
+        <button class="nav-btn" data-section="lecturers">Lecturers <span class="nav-count" id="count-lecturers">0</span></button>
+        <button class="nav-btn" data-section="sellers">Sellers <span class="nav-count" id="count-sellers">0</span></button>
+      </nav>
+
+      <nav class="nav-group admin-only" id="nav-control-group">
+        <div class="nav-group-label">App Control</div>
+        <button class="nav-btn" data-section="announcements">Announcements <span class="nav-count" id="count-announcements">0</span></button>
+        <button class="nav-btn" data-section="locations">Campus Map Pins <span class="nav-count" id="count-locations">0</span></button>
+        <button class="nav-btn" data-section="live-classes">Live Classes <span class="nav-count" id="count-live">0</span></button>
+        <button class="nav-btn" data-section="hostels">Hostels <span class="nav-count" id="count-hostels">0</span></button>
+        <button class="nav-btn" data-section="books">E-Library Books <span class="nav-count" id="count-books">0</span></button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <strong id="signed-in-name">Signed In</strong>
+          <span id="signed-in-email"></span>
+        </div>
+        <button id="theme-toggle-btn" class="btn btn-outline">Toggle Light / Dark</button>
+        <button id="signout-btn" class="btn btn-danger">Sign Out</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobile-menu-btn" class="btn btn-outline mobile-menu-btn">Menu</button>
+          <h2 id="section-title">Overview</h2>
+        </div>
+        <div class="topbar-actions">
+          <button id="refresh-btn" class="btn btn-outline">Refresh Data</button>
+        </div>
+      </header>
+
+      <main id="content" class="content"></main>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

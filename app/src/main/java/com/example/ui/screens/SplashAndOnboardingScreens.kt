@@ -34,9 +34,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Badge
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -48,11 +53,17 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedButton
@@ -86,14 +97,26 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.AtuCatalog
 import com.example.ui.SignInUiState
 import com.example.ui.components.AtuBrandMark
+import com.example.ui.components.AtuFilterPill
 import com.example.ui.components.AtuThemeToggleButton
 import com.example.ui.theme.AtuNavyDeep
 import com.example.ui.theme.AtuTheme
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
+}
 
 @Composable
 fun SplashScreen() {
@@ -198,7 +221,8 @@ fun OnboardingScreen(
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     onGetStarted: () -> Unit,
-    onLogin: () -> Unit
+    onLogin: () -> Unit,
+    onLecturerLogin: () -> Unit = {}
 ) {
     val colors = AtuTheme.colors
     Box(
@@ -303,7 +327,7 @@ fun OnboardingScreen(
                         color = colors.goldAccent
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.terms_notice),
                     style = MaterialTheme.typography.bodySmall,
@@ -322,17 +346,25 @@ fun SignInScreen(
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     onAuthModeChange: (Boolean) -> Unit,
+    onFullNameChange: (String) -> Unit,
     onEmailChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
     onStudentIdChange: (String) -> Unit,
+    onProgramChange: (String) -> Unit,
+    onLevelChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onRememberMeChange: (Boolean) -> Unit,
     onSubmit: () -> Unit,
+    onGoogleSignIn: (Activity) -> Unit,
+    onLecturerLogin: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
     val colors = AtuTheme.colors
+    val context = LocalContext.current
+    val activity = remember(context) { context.findHostActivity() }
     var passwordVisible by remember { mutableStateOf(false) }
+    var programDropdownExpanded by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -352,18 +384,7 @@ fun SignInScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("signin_back_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to welcome",
-                        tint = colors.textPrimary
-                    )
-                }
+                Spacer(modifier = Modifier.size(48.dp))
                 Spacer(modifier = Modifier.weight(1f))
                 AtuBrandMark(compact = true)
                 Spacer(modifier = Modifier.weight(1f))
@@ -424,6 +445,7 @@ fun SignInScreen(
                 text = if (state.isSignUpMode) stringResource(R.string.sign_up_title) else stringResource(R.string.sign_in_title),
                 style = MaterialTheme.typography.headlineLarge,
                 color = colors.textPrimary,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -435,38 +457,56 @@ fun SignInScreen(
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            Surface(
+            OutlinedButton(
+                onClick = { activity?.let(onGoogleSignIn) },
+                enabled = !state.isGoogleSyncing && activity != null,
                 shape = RoundedCornerShape(14.dp),
-                color = colors.blueContainer.copy(alpha = 0.8f),
-                border = BorderStroke(1.dp, colors.blue.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth()
+                border = BorderStroke(1.2.dp, colors.gold),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("signin_google_button")
             ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.VerifiedUser,
-                        contentDescription = null,
-                        tint = colors.goldAccent,
-                        modifier = Modifier.size(20.dp)
+                if (state.isGoogleSyncing) {
+                    CircularProgressIndicator(
+                        color = colors.goldAccent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Connecting Google Account…", color = colors.goldAccent, fontWeight = FontWeight.Bold)
+                } else {
+                    Icon(Icons.Filled.CloudSync, contentDescription = null, tint = colors.goldAccent, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (state.isSignUpMode) {
-                            "Create your account with Email, Phone Number, Student ID, and a Password."
-                        } else {
-                            "Enter your ATU Student ID and the password you set during Sign Up."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textPrimary
+                        text = "Continue with Google (Any Device)",
+                        color = colors.goldAccent,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                HorizontalDivider(modifier = Modifier.weight(1f), color = colors.border)
+                Text(
+                    text = if (state.isSignUpMode) "OR STUDENT SIGNUP" else "OR STUDENT ID + PIN",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted
+                )
+                HorizontalDivider(modifier = Modifier.weight(1f), color = colors.border)
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             ElevatedCard(
                 shape = RoundedCornerShape(20.dp),
@@ -523,32 +563,109 @@ fun SignInScreen(
 
                     if (state.isSignUpMode) {
                         OutlinedTextField(
-                            value = state.email,
-                            onValueChange = onEmailChange,
-                            label = { Text(stringResource(R.string.email_label)) },
-                            placeholder = { Text(stringResource(R.string.email_placeholder), color = colors.textMuted) },
+                            value = state.fullName,
+                            onValueChange = onFullNameChange,
+                            label = { Text(stringResource(R.string.full_name_label)) },
+                            placeholder = { Text(stringResource(R.string.full_name_placeholder), color = colors.textMuted) },
                             leadingIcon = {
-                                Icon(Icons.Filled.Email, contentDescription = null, tint = colors.blue)
+                                Icon(Icons.Filled.Person, contentDescription = null, tint = colors.gold)
                             },
-                            isError = state.emailError != null,
-                            supportingText = {
-                                if (state.emailError != null) {
-                                    Text(state.emailError, color = colors.error)
-                                } else {
-                                    Text("Use your official @atu.edu.gh or student email", color = colors.textMuted)
-                                }
-                            },
+                            isError = state.fullNameError != null,
+                            supportingText = state.fullNameError?.let { err -> { Text(err, color = colors.error) } },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Email,
+                                capitalization = KeyboardCapitalization.Words,
                                 imeAction = ImeAction.Next
                             ),
                             shape = RoundedCornerShape(14.dp),
                             colors = fieldColors,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("signin_email_input")
+                                .testTag("signin_fullname_input")
                         )
+
+                        OutlinedTextField(
+                            value = state.studentId,
+                            onValueChange = onStudentIdChange,
+                            label = { Text(stringResource(R.string.student_id_label)) },
+                            placeholder = { Text(stringResource(R.string.student_id_placeholder), color = colors.textMuted) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.Badge, contentDescription = null, tint = colors.blue)
+                            },
+                            isError = state.studentIdError != null,
+                            supportingText = state.studentIdError?.let { err -> { Text(err, color = colors.error) } },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Characters,
+                                imeAction = ImeAction.Next
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("signin_student_id_input")
+                        )
+
+                        ExposedDropdownMenuBox(
+                            expanded = programDropdownExpanded,
+                            onExpandedChange = { programDropdownExpanded = !programDropdownExpanded },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = state.program,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text(stringResource(R.string.program_label)) },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.School, contentDescription = null, tint = colors.blue)
+                                },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = programDropdownExpanded)
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = fieldColors,
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                                    .testTag("signin_program_dropdown")
+                            )
+                            ExposedDropdownMenu(
+                                expanded = programDropdownExpanded,
+                                onDismissRequest = { programDropdownExpanded = false },
+                                containerColor = colors.card
+                            ) {
+                                AtuCatalog.atuPrograms.forEach { prog ->
+                                    DropdownMenuItem(
+                                        text = { Text(prog, color = colors.textPrimary) },
+                                        onClick = {
+                                            onProgramChange(prog)
+                                            programDropdownExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = stringResource(R.string.level_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.textSecondary
+                            )
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.testTag("signin_level_selector")
+                            ) {
+                                items(AtuCatalog.atuLevels) { lvl ->
+                                    AtuFilterPill(
+                                        label = lvl,
+                                        selected = state.level == lvl,
+                                        onClick = { onLevelChange(lvl) }
+                                    )
+                                }
+                            }
+                        }
 
                         OutlinedTextField(
                             value = state.phoneNumber,
@@ -559,13 +676,7 @@ fun SignInScreen(
                                 Icon(Icons.Filled.Phone, contentDescription = null, tint = colors.gold)
                             },
                             isError = state.phoneError != null,
-                            supportingText = {
-                                if (state.phoneError != null) {
-                                    Text(state.phoneError, color = colors.error)
-                                } else {
-                                    Text("Active Ghana mobile number (e.g. 024 050 020)", color = colors.textMuted)
-                                }
-                            },
+                            supportingText = state.phoneError?.let { err -> { Text(err, color = colors.error) } },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Phone,
@@ -577,40 +688,61 @@ fun SignInScreen(
                                 .fillMaxWidth()
                                 .testTag("signin_phone_input")
                         )
-                    }
 
-                    OutlinedTextField(
-                        value = state.studentId,
-                        onValueChange = onStudentIdChange,
-                        label = { Text(stringResource(R.string.student_id_label)) },
-                        placeholder = { Text(stringResource(R.string.student_id_placeholder), color = colors.textMuted) },
-                        leadingIcon = {
-                            Icon(Icons.Filled.Badge, contentDescription = null, tint = colors.blue)
-                        },
-                        isError = state.studentIdError != null,
-                        supportingText = {
-                            if (state.studentIdError != null) {
-                                Text(state.studentIdError, color = colors.error)
-                            } else {
-                                Text("Your official ATU Index / Student ID number", color = colors.textMuted)
-                            }
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Characters,
-                            imeAction = ImeAction.Next
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = fieldColors,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("signin_student_id_input")
-                    )
+                        OutlinedTextField(
+                            value = state.email,
+                            onValueChange = onEmailChange,
+                            label = { Text("Email (optional for cloud backup)") },
+                            placeholder = { Text(stringResource(R.string.email_placeholder), color = colors.textMuted) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.Email, contentDescription = null, tint = colors.blue)
+                            },
+                            isError = state.emailError != null,
+                            supportingText = state.emailError?.let { err -> { Text(err, color = colors.error) } },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Email,
+                                imeAction = ImeAction.Next
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("signin_email_input")
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = state.studentId,
+                            onValueChange = onStudentIdChange,
+                            label = { Text(stringResource(R.string.student_id_label)) },
+                            placeholder = { Text(stringResource(R.string.student_id_placeholder), color = colors.textMuted) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.Badge, contentDescription = null, tint = colors.blue)
+                            },
+                            isError = state.studentIdError != null,
+                            supportingText = state.studentIdError?.let { err -> { Text(err, color = colors.error) } },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Characters,
+                                imeAction = ImeAction.Next
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = fieldColors,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("signin_student_id_input")
+                        )
+                    }
 
                     OutlinedTextField(
                         value = state.password,
                         onValueChange = onPasswordChange,
-                        label = { Text(stringResource(R.string.password_label)) },
+                        label = {
+                            Text(
+                                if (state.isSignUpMode) stringResource(R.string.password_label)
+                                else "4-Digit PIN"
+                            )
+                        },
                         placeholder = { Text(stringResource(R.string.password_placeholder), color = colors.textMuted) },
                         leadingIcon = {
                             Icon(Icons.Filled.Lock, contentDescription = null, tint = colors.gold)
@@ -622,7 +754,7 @@ fun SignInScreen(
                             ) {
                                 Icon(
                                     imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                    contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                                    contentDescription = if (passwordVisible) "Hide PIN" else "Show PIN",
                                     tint = colors.textSecondary
                                 )
                             }
@@ -633,12 +765,12 @@ fun SignInScreen(
                             if (state.passwordError != null) {
                                 Text(state.passwordError, color = colors.error)
                             } else if (state.isSignUpMode) {
-                                Text("Create a password (min. 6 characters) for future sign-ins", color = colors.textMuted)
+                                Text("Create a 4-digit PIN (e.g. 1234) — remembered on this device", color = colors.textMuted)
                             }
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
+                            keyboardType = KeyboardType.NumberPassword,
                             imeAction = ImeAction.Done
                         ),
                         shape = RoundedCornerShape(14.dp),
@@ -704,14 +836,14 @@ fun SignInScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             TextButton(
                 onClick = { onAuthModeChange(!state.isSignUpMode) },
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
                 Text(
-                    text = if (state.isSignUpMode) "Already registered? Sign In" else "New ATU student? Create Account",
+                    text = if (state.isSignUpMode) "Already have an account? Sign In" else "New ATU student? Create My Account",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.goldAccent
                 )
@@ -728,3 +860,4 @@ fun SignInScreen(
         }
     }
 }
+
