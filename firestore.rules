@@ -238,6 +238,22 @@ service cloud.firestore {
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidPastQuestion(data) {
+      return data.courseCode is string && data.courseCode.size() >= 2 && data.courseCode.size() <= 30 &&
+             data.courseTitle is string && data.courseTitle.size() >= 2 && data.courseTitle.size() <= 140 &&
+             data.department is string && data.department.size() <= 100 &&
+             data.level is string && data.level.size() >= 1 && data.level.size() <= 30 &&
+             data.fileName is string && data.fileName.size() >= 2 && data.fileName.size() <= 160 &&
+             data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 40 &&
+             data.year is string && data.year.size() >= 2 && data.year.size() <= 20 &&
+             data.pages is int && data.pages >= 1 && data.pages <= 500 &&
+             data.sizeLabel is string && data.sizeLabel.size() <= 30 &&
+             data.questions is list && data.questions.size() <= 30 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     match /admins/{adminUid} {
       allow get: if isOwner(adminUid) && isValidId(adminUid);
       allow list, create, update, delete: if false;
@@ -549,6 +565,40 @@ service cloud.firestore {
                        ]);
 
       allow delete: if isSignedIn() && isValidId(ticketId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    match /past_questions/{pqId} {
+      allow get: if isSignedIn() && isValidId(pqId);
+      allow list: if isSignedIn();
+
+      allow create: if (isAdmin() || isActiveLecturer()) &&
+                       isValidId(pqId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'courseCode', 'courseTitle', 'department', 'level',
+                         'fileName', 'semester', 'year', 'pages',
+                         'sizeLabel', 'questions', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'courseCode', 'courseTitle', 'department', 'level',
+                         'fileName', 'semester', 'year', 'pages',
+                         'sizeLabel', 'questions', 'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidPastQuestion(incoming());
+
+      allow update: if isValidId(pqId) &&
+                       (isAdmin() || (isActiveLecturer() && existing().createdBy == request.auth.uid)) &&
+                       isValidPastQuestion(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'courseCode', 'courseTitle', 'department', 'level',
+                         'fileName', 'semester', 'year', 'pages',
+                         'sizeLabel', 'questions', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(pqId) &&
+                       (isAdmin() || (isActiveLecturer() && existing().createdBy == request.auth.uid));
     }
   }
 }

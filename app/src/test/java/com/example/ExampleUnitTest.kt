@@ -727,6 +727,67 @@ class ExampleUnitTest {
         assertFalse(com.example.ui.AtuViewModel.isStaffPortalDeepLink(null, "staff-portal"))
         assertFalse(com.example.ui.AtuViewModel.isStaffPortalDeepLink("atuone", null))
     }
+
+    @Test
+    fun `attendanceTrackerUtils computes 75 percent eligibility, recovery classes, skip margin, and json roundtrip`() {
+        val noData = com.example.utils.CourseAttendanceRecord("INF101", "Computing", 0, 0)
+        assertEquals(com.example.utils.AttendanceStatus.NO_DATA, noData.status)
+        assertEquals(0, noData.classesNeededFor75())
+        assertEquals(0, noData.classesCanSkipSafely())
+
+        val below = com.example.utils.CourseAttendanceRecord("INF102", "Networks", attended = 6, missed = 4)
+        assertEquals(com.example.utils.AttendanceStatus.BELOW_75, below.status)
+        assertEquals(60f, below.percentage, 0.01f)
+        assertEquals(6, below.classesNeededFor75())
+        assertEquals(0, below.classesCanSkipSafely())
+
+        val atRisk = com.example.utils.CourseAttendanceRecord("INF103", "OOP", attended = 3, missed = 1)
+        assertEquals(com.example.utils.AttendanceStatus.AT_RISK, atRisk.status)
+        assertEquals(0, atRisk.classesNeededFor75())
+        assertEquals(0, atRisk.classesCanSkipSafely())
+
+        val safe = com.example.utils.CourseAttendanceRecord("INF104", "DB", attended = 9, missed = 1)
+        assertEquals(com.example.utils.AttendanceStatus.SAFE, safe.status)
+        assertEquals(2, safe.classesCanSkipSafely())
+
+        val raw = com.example.utils.AttendanceTrackerUtils.serialize(listOf(below, safe))
+        val parsed = com.example.utils.AttendanceTrackerUtils.deserialize(raw)
+        assertEquals(2, parsed.size)
+        assertEquals("INF102", parsed[0].courseCode)
+        assertEquals(6, parsed[0].attended)
+
+        val merged = com.example.utils.AttendanceTrackerUtils.mergeWithTimetableCourses(
+            stored = listOf(safe),
+            timetableCourses = listOf("inf 104" to "DB Systems", "MATH101" to "Calculus")
+        )
+        assertEquals(2, merged.size)
+        assertEquals("INF104", merged[0].courseCode)
+        assertEquals("MATH101", merged[1].courseCode)
+    }
+
+    @Test
+    fun `announcementFilterUtils builds categories and filters by keyword, category, and urgent flag`() {
+        val sample = listOf(
+            com.example.data.CampusAnnouncement("1", "Mid-Sem Exam Hall Allocation", "Exams", "Today", "CIBT Block B", "Check seat numbers", "Full list posted", isUrgent = true),
+            com.example.data.CampusAnnouncement("2", "SRC Cultural Night", "SRC", "Fri", "Main Auditorium", "Join the celebration", "Music and food", isUrgent = false),
+            com.example.data.CampusAnnouncement("3", "Tuition Fee Deadline", "Fees", "Mon", "SIP Portal", "Pay balance before Friday", "Avoid late penalty", isUrgent = true)
+        )
+
+        val cats = com.example.utils.AnnouncementFilterUtils.buildCategories(sample)
+        assertEquals(listOf("All", "Urgent", "Exams", "Fees", "SRC"), cats)
+
+        val urgent = com.example.utils.AnnouncementFilterUtils.filter(sample, "Urgent", "")
+        assertEquals(listOf("1", "3"), urgent.map { it.id })
+
+        val byHall = com.example.utils.AnnouncementFilterUtils.filter(sample, "All", "cibt")
+        assertEquals(listOf("1"), byHall.map { it.id })
+
+        val combined = com.example.utils.AnnouncementFilterUtils.filter(sample, "Fees", "penalty")
+        assertEquals(listOf("3"), combined.map { it.id })
+
+        val empty = com.example.utils.AnnouncementFilterUtils.filter(sample, "SRC", "exam")
+        assertTrue(empty.isEmpty())
+    }
 }
 
 

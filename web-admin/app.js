@@ -35,6 +35,7 @@ import {
   renderLiveClassesSection,
   renderHostelsSection,
   renderBooksSection,
+  renderPastQuestionsSection,
 } from "./app-views.js";
 
 const DATABASE_ID = "ai-studio-android-atuone-94997345-640a-497e-aab1-6431a038fb4e";
@@ -60,6 +61,7 @@ const state = {
   liveClasses: [],
   hostels: [],
   books: [],
+  pastQuestions: [],
   alerts: [],
 };
 
@@ -189,7 +191,7 @@ async function handleAuthUser(user) {
     node.classList.toggle("hidden", !isAdmin);
   });
 
-  if (!isAdmin && state.section !== "overview" && state.section !== "alerts") {
+  if (!isAdmin && state.section !== "overview" && state.section !== "alerts" && state.section !== "past-questions") {
     state.section = "alerts";
   }
 
@@ -207,8 +209,12 @@ async function refreshAllData() {
   if (!db || !state.user) return;
   refreshBtn.disabled = true;
   try {
-    const alerts = await loadCollectionDocs("push_alerts", 100);
+    const [alerts, pqDocs] = await Promise.all([
+      loadCollectionDocs("push_alerts", 100),
+      loadCollectionDocs("past_questions", 150).catch(() => []),
+    ]);
     state.alerts = alerts.sort((a, b) => tsMillis(b.createdAt) - tsMillis(a.createdAt));
+    state.pastQuestions = pqDocs.sort((a, b) => tsMillis(b.updatedAt) - tsMillis(a.updatedAt));
 
     if (state.isAdmin) {
       const [users, tickets, lecturers, sellers, announcements, locations, liveClasses, hostels, books] =
@@ -262,6 +268,7 @@ function updateBadges() {
   setText("count-live", state.liveClasses.length);
   setText("count-hostels", state.hostels.length);
   setText("count-books", state.books.length);
+  setText("count-pq", state.pastQuestions.length);
 }
 
 function setText(id, val) {
@@ -281,6 +288,7 @@ const SECTION_TITLES = {
   "live-classes": "Live Classes (VClass)",
   hostels: "Student Hostels",
   books: "E-Library Books",
+  "past-questions": "Past Questions & Quizzes",
 };
 
 function navigate(section) {
@@ -570,6 +578,51 @@ const actions = {
     showToast("E-Library book added.");
     await refreshAllData();
   },
+  async createPastQuestion(payload) {
+    const code = (payload.courseCode || "").trim().toUpperCase().replace(/\s+/g, "").slice(0, 30);
+    const title = (payload.courseTitle || "").trim().slice(0, 140);
+    const fileName = (payload.fileName || "").trim().slice(0, 160);
+    if (code.length < 2 || title.length < 2 || fileName.length < 2) {
+      showToast("Course code, title, and paper name are required.", true);
+      return;
+    }
+    const questions = String(payload.questionsText || "")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length >= 4)
+      .slice(0, 30);
+    const id = sanitizeId(`pq_${code.toLowerCase()}_${(payload.year || "2025").replace(/\D/g, "")}_${Date.now()}`);
+    await setDoc(doc(db, "past_questions", id), {
+      courseCode: code,
+      courseTitle: title,
+      department: (payload.department || "Applied Sciences").trim().slice(0, 100),
+      level: (payload.level || "Level 100").trim().slice(0, 30),
+      fileName,
+      semester: (payload.semester || "Semester 1").trim().slice(0, 40),
+      year: (payload.year || "2025").trim().slice(0, 20),
+      pages: Math.max(1, Math.min(500, Number(payload.pages) || 6)),
+      sizeLabel: (payload.sizeLabel || "1.2 MB").trim().slice(0, 30),
+      questions,
+      createdBy: state.user.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    showToast(`Published ${code} (${questions.length} quiz questions).`);
+    await refreshAllData();
+  },
+  async updatePastQuestionQuestions(pq, rawText) {
+    const questions = String(rawText || "")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length >= 4)
+      .slice(0, 30);
+    await updateDoc(doc(db, "past_questions", pq.id), {
+      questions,
+      updatedAt: serverTimestamp(),
+    });
+    showToast(`Updated quiz questions (${questions.length} saved).`);
+    await refreshAllData();
+  },
 };
 
 function renderCurrentSection() {
@@ -605,6 +658,9 @@ function renderCurrentSection() {
       break;
     case "books":
       node = renderBooksSection(state, actions);
+      break;
+    case "past-questions":
+      node = renderPastQuestionsSection(state, actions);
       break;
     default:
       node = renderOverview(state, actions);

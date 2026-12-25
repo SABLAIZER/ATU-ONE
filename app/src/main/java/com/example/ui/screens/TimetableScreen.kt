@@ -75,6 +75,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Surface
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun TimetableScreen(
@@ -311,9 +314,17 @@ fun TimetableScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             if (!uiState.isOnline) {
+                val latestSyncMillis = remember(uiState.cacheStatuses) {
+                    uiState.cacheStatuses.maxOfOrNull { it.lastSyncedAt } ?: 0L
+                }
+                val lastSyncedLabel = remember(latestSyncMillis) {
+                    if (latestSyncMillis <= 0L) ""
+                    else SimpleDateFormat("MMM d, h:mm a", Locale.US).format(Date(latestSyncMillis))
+                }
                 AtuOfflineStatusBanner(
                     isOnline = uiState.isOnline,
                     cachedSummary = "${uiState.timetableClasses.size} classes & planner deadlines saved offline",
+                    lastSyncedLabel = lastSyncedLabel,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
@@ -333,46 +344,40 @@ fun TimetableScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            if (dayClasses.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AtuSurfaceCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CalendarMonth,
-                                contentDescription = null,
-                                tint = colors.gold,
-                                modifier = Modifier.size(44.dp)
-                            )
-                            Text(
-                                text = "No entries on $selectedDay",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary
-                            )
-                            Text(
-                                text = "Tap + Add Class or add an Exam / Deadline in the Dashboard Semester Planner.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary
-                            )
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (dayClasses.isEmpty()) {
+                    item {
+                        AtuSurfaceCard(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CalendarMonth,
+                                    contentDescription = null,
+                                    tint = colors.gold,
+                                    modifier = Modifier.size(44.dp)
+                                )
+                                Text(
+                                    text = "No entries on $selectedDay",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = "Tap + Add Class or add an Exam / Deadline in the Dashboard Semester Planner.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary
+                                )
+                            }
                         }
                     }
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                } else {
                     items(dayClasses, key = { it.id }) { item ->
                         TimetableClassCard(
                             item = item,
@@ -381,8 +386,11 @@ fun TimetableScreen(
                             onDelete = { onDeleteClass(item.id) }
                         )
                     }
-                    item { Spacer(modifier = Modifier.height(72.dp)) }
                 }
+                item {
+                    AttendanceTrackerCard(timetableClasses = uiState.timetableClasses)
+                }
+                item { Spacer(modifier = Modifier.height(72.dp)) }
             }
         }
 

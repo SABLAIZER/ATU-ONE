@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -315,7 +317,9 @@ fun AtuIconCircle(
 fun AtuOfflineStatusBanner(
     isOnline: Boolean,
     cachedSummary: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lastSyncedLabel: String = "",
+    onRetrySync: (() -> Unit)? = null
 ) {
     val colors = AtuTheme.colors
     if (!isOnline) {
@@ -340,10 +344,16 @@ fun AtuOfflineStatusBanner(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Offline Mode • Reading Room Cache",
+                        text = if (lastSyncedLabel.isNotBlank()) {
+                            "Offline Mode • Synced $lastSyncedLabel"
+                        } else {
+                            "Offline Mode • Reading Room Cache"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = colors.goldAccent,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = cachedSummary,
@@ -352,6 +362,27 @@ fun AtuOfflineStatusBanner(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                if (onRetrySync != null) {
+                    TextButton(
+                        onClick = onRetrySync,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("offline_banner_retry_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = "Retry sync",
+                            tint = colors.goldAccent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Retry",
+                            color = colors.goldAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }

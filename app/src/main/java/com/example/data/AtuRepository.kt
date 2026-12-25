@@ -989,6 +989,24 @@ class AtuRepository(
         if (content.campusLocations.isNotEmpty()) {
             dao.insertCampusLocations(content.campusLocations)
         }
+        if (content.pastQuestionCourses.isNotEmpty()) {
+            dao.insertPastQuestionCourses(content.pastQuestionCourses)
+        }
+        if (content.pastQuestionPdfs.isNotEmpty()) {
+            val merged = content.pastQuestionPdfs.map { cloudPdf ->
+                val existing = dao.getPastQuestionPdfById(cloudPdf.id)
+                if (existing != null) {
+                    cloudPdf.copy(
+                        isDownloaded = existing.isDownloaded,
+                        cachedFilePath = existing.cachedFilePath
+                    )
+                } else {
+                    cloudPdf
+                }
+            }
+            dao.insertPastQuestionPdfs(merged)
+            syncPastQuestionsCacheStatus()
+        }
     }
 
     suspend fun mergeCloudCampusLocations(locations: List<CampusLocationEntity>) {

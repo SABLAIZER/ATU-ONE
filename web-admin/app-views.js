@@ -686,3 +686,114 @@ export function renderBooksSection(state, actions) {
   wrap.appendChild(makePanel("Cloud E-Library Books", `${state.books.length} books`, list));
   return wrap;
 }
+
+export function renderPastQuestionsSection(state, actions) {
+  const wrap = el("div");
+  const codeIn = el("input", { type: "text", required: true, placeholder: "e.g. INF101" });
+  const titleIn = el("input", { type: "text", required: true, placeholder: "e.g. Introduction to Computing" });
+  const deptIn = el("input", { type: "text", value: "Computer Science", placeholder: "Department" });
+  const lvlIn = el("input", { type: "text", required: true, value: "Level 100" });
+  const fileIn = el("input", { type: "text", required: true, placeholder: "e.g. INF101_End_of_Sem_2025.pdf" });
+  const semIn = el("select", {}, [
+    el("option", { value: "Semester 1", text: "Semester 1" }),
+    el("option", { value: "Semester 2", text: "Semester 2" }),
+    el("option", { value: "Mid-Sem", text: "Mid-Sem" }),
+  ]);
+  const yearIn = el("input", { type: "text", required: true, value: "2025" });
+  const pagesIn = el("input", { type: "number", value: "6", min: "1", max: "500" });
+  const sizeIn = el("input", { type: "text", value: "1.2 MB" });
+  const quizIn = el("textarea", {
+    placeholder: "Enter one practice quiz question per line (up to 30 questions)...",
+    rows: 4,
+  });
+
+  wrap.appendChild(makePanel(
+    "Add Past Question Paper & Quiz",
+    "Publishes straight to students' Past Questions & Quick Practice Quiz mode (cached offline after sync).",
+    el("form", {
+      onSubmit: runAction(actions, () => actions.createPastQuestion({
+        courseCode: codeIn.value,
+        courseTitle: titleIn.value,
+        department: deptIn.value,
+        level: lvlIn.value,
+        fileName: fileIn.value,
+        semester: semIn.value,
+        year: yearIn.value,
+        pages: pagesIn.value,
+        sizeLabel: sizeIn.value,
+        questionsText: quizIn.value,
+      })),
+    }, [
+      el("div", { className: "form-grid" }, [
+        makeField("Course Code", codeIn),
+        makeField("Course Title", titleIn),
+        makeField("Department", deptIn),
+        makeField("Level", lvlIn),
+        makeField("Paper Name", fileIn),
+        makeField("Semester", semIn),
+        makeField("Exam Year", yearIn),
+        makeField("Pages", pagesIn),
+        makeField("File Size Label", sizeIn),
+        makeField("Practice Quiz Questions (1 per line)", quizIn, true),
+      ]),
+      el("div", { style: "margin-top:12px;" }, [
+        el("button", { type: "submit", className: "btn btn-primary", text: "Publish Paper & Quiz" }),
+      ]),
+    ])
+  ));
+
+  const list = state.pastQuestions.length === 0
+    ? emptyState("No cloud past question papers published yet.")
+    : el("div", { className: "item-list" }, state.pastQuestions.map((pq) => {
+      const canManage = state.isAdmin || (pq.createdBy && state.user && pq.createdBy === state.user.uid);
+      const existingQs = Array.isArray(pq.questions) ? pq.questions : [];
+      const editorBox = el("div", { className: "hidden", style: "margin-top:10px;width:100%;" });
+      const editTa = el("textarea", { rows: 4, value: existingQs.join("\n") });
+      editorBox.appendChild(el("div", { style: "display:flex;flex-direction:column;gap:8px;" }, [
+        editTa,
+        el("div", { className: "item-actions" }, [
+          el("button", {
+            className: "btn btn-primary btn-sm",
+            text: "Save Quiz Questions",
+            onClick: runAction(actions, () => actions.updatePastQuestionQuestions(pq, editTa.value)),
+          }),
+          el("button", {
+            className: "btn btn-outline btn-sm",
+            text: "Cancel",
+            onClick: () => editorBox.classList.add("hidden"),
+          }),
+        ]),
+      ]));
+
+      return el("div", { className: "item-row", style: "flex-wrap:wrap;" }, [
+        el("div", { className: "item-info" }, [
+          el("div", { className: "item-title" }, [
+            pq.fileName || pq.courseCode,
+            el("span", { className: "badge gold", text: pq.courseCode || "" }),
+            el("span", { className: "badge", text: `${existingQs.length} quiz Qs` }),
+          ]),
+          el("div", {
+            className: "item-meta",
+            text: `${pq.courseTitle || ""} • ${pq.department || ""} • ${pq.level || ""} • ${pq.semester || ""} ${pq.year || ""} • ${pq.pages || 1} pgs`,
+          }),
+        ]),
+        canManage ? el("div", { className: "item-actions" }, [
+          el("button", {
+            className: "btn btn-blue btn-sm",
+            text: "Edit Quiz",
+            onClick: () => editorBox.classList.toggle("hidden"),
+          }),
+          el("button", {
+            className: "btn btn-danger btn-sm",
+            text: "Delete",
+            onClick: runAction(actions, () => actions.deleteDocById("past_questions", pq.id, pq.fileName || pq.courseCode)),
+          }),
+        ]) : null,
+        canManage ? editorBox : null,
+      ]);
+    }));
+
+  wrap.appendChild(makePanel("Published Past Questions", `${state.pastQuestions.length} papers`, list));
+  return wrap;
+}
+

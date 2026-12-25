@@ -286,7 +286,9 @@ data class CloudSharedContent(
     val libraryBooks: List<LibraryBookEntity> = emptyList(),
     val hostels: List<HostelEntity> = emptyList(),
     val liveClasses: List<LiveClassEntity> = emptyList(),
-    val campusLocations: List<CampusLocationEntity> = emptyList()
+    val campusLocations: List<CampusLocationEntity> = emptyList(),
+    val pastQuestionCourses: List<PastQuestionCourseEntity> = emptyList(),
+    val pastQuestionPdfs: List<PastQuestionPdfEntity> = emptyList()
 )
 
 class FirestoreSyncRepository(
@@ -755,19 +757,25 @@ class FirestoreSyncRepository(
         val hostelSnap = db.collection("hostels").limit(50).get().await()
         val liveSnap = db.collection("live_classes").limit(50).get().await()
         val locSnap = runCatching { db.collection("campus_locations").limit(60).get().await() }.getOrNull()
+        val pqSnap = runCatching { db.collection("past_questions").limit(100).get().await() }.getOrNull()
 
         val announcements = annSnap.documents.mapNotNull { parseAnnouncement(it) }
         val books = bookSnap.documents.mapNotNull { parseAdminBook(it) }
         val hostels = hostelSnap.documents.mapNotNull { parseAdminHostel(it) }
         val liveClasses = liveSnap.documents.mapNotNull { parseAdminLiveClass(it) }
         val locations = locSnap?.documents?.mapNotNull { parseCampusLocation(it) }.orEmpty()
+        val parsedPqs = pqSnap?.documents?.mapNotNull { parseCloudPastQuestion(it) }.orEmpty()
+        val pqCourses = parsedPqs.map { it.first }.distinctBy { it.id }
+        val pqPdfs = parsedPqs.map { it.second }
         Result.success(
             CloudSharedContent(
                 announcements = announcements,
                 libraryBooks = books,
                 hostels = hostels,
                 liveClasses = liveClasses,
-                campusLocations = locations
+                campusLocations = locations,
+                pastQuestionCourses = pqCourses,
+                pastQuestionPdfs = pqPdfs
             )
         )
     } catch (e: CancellationException) {
@@ -1681,6 +1689,41 @@ class FirestoreSyncRepository(
             adminReply = data["adminReply"] as? String ?: "",
             createdAtMillis = created?.toDate()?.time ?: 0L
         )
+    }
+
+    private fun parseCloudPastQuestion(doc: DocumentSnapshot): Pair<PastQuestionCourseEntity, PastQuestionPdfEntity>? {
+        val data = doc.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) ?: return null
+        val code = (data["courseCode"] as? String)?.trim()?.uppercase()?.takeIf { it.isNotBlank() } ?: return null
+        val title = (data["courseTitle"] as? String)?.trim().orEmpty().ifBlank { code }
+        val courseId = "cloud_course_${code.lowercase().replace(Regex("[^a-z0-9]"), "_")}"
+        val now = System.currentTimeMillis()
+        val course = PastQuestionCourseEntity(
+            id = courseId,
+            code = code,
+            title = title,
+            department = (data["department"] as? String)?.trim().orEmpty().ifBlank { "ATU Department" },
+            level = (data["level"] as? String)?.trim().orEmpty().ifBlank { "Level 100" },
+            cachedAt = now
+        )
+        val questions = (data["questions"] as? List<*>)
+            ?.filterIsInstance<String>()
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+        val pdf = PastQuestionPdfEntity(
+            id = "cloud_pq_${doc.id}",
+            courseId = courseId,
+            fileName = (data["fileName"] as? String)?.trim().orEmpty().ifBlank { "${code}_Paper.pdf" },
+            semester = (data["semester"] as? String)?.trim().orEmpty().ifBlank { "Semester 1" },
+            year = (data["year"] as? String)?.trim().orEmpty().ifBlank { "2025" },
+            pages = (data["pages"] as? Number)?.toInt()?.coerceIn(1, 500) ?: 6,
+            sizeLabel = (data["sizeLabel"] as? String)?.trim().orEmpty().ifBlank { "1.2 MB" },
+            questionsSerialized = questions.joinToString(PastQuestionPdfEntity.QUESTION_DELIMITER),
+            isDownloaded = false,
+            cachedFilePath = "",
+            cachedAt = now
+        )
+        return course to pdf
     }
 
     private fun sanitizeDocId(raw: String): String =

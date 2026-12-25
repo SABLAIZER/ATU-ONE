@@ -122,6 +122,7 @@ import com.example.ui.components.AtuSurfaceCard
 import com.example.ui.components.AtuThemeToggleButton
 import com.example.ui.theme.AtuNavyDeep
 import com.example.ui.theme.AtuTheme
+import com.example.utils.AnnouncementFilterUtils
 import com.example.utils.TimetableUtils
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -173,6 +174,8 @@ fun HomeScreen(
     var plannerFilter by remember { mutableStateOf("All") }
     var plannerExpanded by remember { mutableStateOf(false) }
     var announcementsExpanded by remember { mutableStateOf(false) }
+    var announcementSearch by remember { mutableStateOf("") }
+    var announcementCategory by remember { mutableStateOf(AnnouncementFilterUtils.FILTER_ALL) }
     var showAddPlannerDialog by remember { mutableStateOf(false) }
     var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -394,13 +397,25 @@ fun HomeScreen(
 
             if (!uiState.isOnline) {
                 item {
-                    val offlineBooks = uiState.libraryBooks.count { it.isDownloaded }
-                    val offlinePdfs = uiState.pastQuestionPdfs.count {
-                        it.isDownloaded || uiState.downloadedPaperIds.contains(it.id)
+                    val offlineBooks = remember(uiState.libraryBooks) {
+                        uiState.libraryBooks.count { it.isDownloaded }
+                    }
+                    val offlinePdfs = remember(uiState.pastQuestionPdfs, uiState.downloadedPaperIds) {
+                        uiState.pastQuestionPdfs.count {
+                            it.isDownloaded || uiState.downloadedPaperIds.contains(it.id)
+                        }
+                    }
+                    val latestSyncMillis = remember(uiState.cacheStatuses) {
+                        uiState.cacheStatuses.maxOfOrNull { it.lastSyncedAt } ?: 0L
+                    }
+                    val lastSyncedLabel = remember(latestSyncMillis) {
+                        if (latestSyncMillis <= 0L) ""
+                        else SimpleDateFormat("MMM d, h:mm a", Locale.US).format(Date(latestSyncMillis))
                     }
                     AtuOfflineStatusBanner(
                         isOnline = uiState.isOnline,
-                        cachedSummary = "${uiState.timetableClasses.size} timetable • $offlineBooks books • $offlinePdfs papers ready"
+                        cachedSummary = "${uiState.timetableClasses.size} timetable • $offlineBooks books • $offlinePdfs papers ready",
+                        lastSyncedLabel = lastSyncedLabel
                     )
                 }
             }
@@ -1183,9 +1198,15 @@ fun HomeScreen(
                 }
             }
 
-            // Card 4: Collapsible Announcements (default collapsed to keep Home short)
+            // Card 4: Collapsible Announcements with Search & Category Filter
             item {
                 val announcements = uiState.announcements.ifEmpty { AtuCatalog.announcements }
+                val announcementCategories = remember(announcements) {
+                    AnnouncementFilterUtils.buildCategories(announcements)
+                }
+                val filteredAnnouncements = remember(announcements, announcementCategory, announcementSearch) {
+                    AnnouncementFilterUtils.filter(announcements, announcementCategory, announcementSearch)
+                }
                 AtuSurfaceCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1215,11 +1236,23 @@ fun HomeScreen(
                                     color = colors.textPrimary
                                 )
                                 Text(
-                                    text = "${announcements.size} latest ATU notices",
+                                    text = if (!uiState.isOnline) {
+                                        "${announcements.size} notices saved offline"
+                                    } else {
+                                        "${announcements.size} latest ATU notices"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.textSecondary
                                 )
                             }
+                        }
+                        if (!uiState.isOnline) {
+                            AtuBadge(
+                                text = "Offline Ready",
+                                backgroundColor = colors.goldContainer,
+                                contentColor = colors.goldAccent
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                         }
                         Icon(
                             imageVector = if (announcementsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
@@ -1230,62 +1263,148 @@ fun HomeScreen(
 
                     AnimatedVisibility(visible = announcementsExpanded) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Spacer(modifier = Modifier.height(2.dp))
-                            announcements.forEach { ann ->
+                            Spacer(modifier = Modifier.height(4.dp))
+                            OutlinedTextField(
+                                value = announcementSearch,
+                                onValueChange = { announcementSearch = it },
+                                placeholder = {
+                                    Text(
+                                        "Filter notices by keyword or hall…",
+                                        color = colors.textMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.Search, contentDescription = null, tint = colors.blue)
+                                },
+                                trailingIcon = {
+                                    if (announcementSearch.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { announcementSearch = "" },
+                                            modifier = Modifier.minimumInteractiveComponentSize()
+                                        ) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Clear announcement search", tint = colors.textSecondary)
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = colors.input,
+                                    unfocusedContainerColor = colors.input,
+                                    focusedBorderColor = colors.blue,
+                                    unfocusedBorderColor = colors.border,
+                                    focusedTextColor = colors.textPrimary,
+                                    unfocusedTextColor = colors.textPrimary
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("announcements_search_input")
+                            )
+
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(announcementCategories, key = { it }) { cat ->
+                                    AtuFilterPill(
+                                        label = cat,
+                                        selected = announcementCategory.equals(cat, ignoreCase = true),
+                                        onClick = { announcementCategory = cat },
+                                        modifier = Modifier.testTag("announcement_filter_$cat")
+                                    )
+                                }
+                            }
+
+                            if (filteredAnnouncements.isEmpty()) {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = colors.input,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (ann.isUrgent) colors.gold.copy(alpha = 0.6f) else colors.border
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { selectedAnnouncement = ann }
+                                    border = BorderStroke(1.dp, colors.border),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                AtuBadge(
-                                                    text = ann.category,
-                                                    backgroundColor = if (ann.isUrgent) colors.goldContainer else colors.blueContainer,
-                                                    contentColor = if (ann.isUrgent) colors.goldAccent else colors.textPrimary
-                                                )
+                                        Text(
+                                            text = "No notices match your filter.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                announcementSearch = ""
+                                                announcementCategory = AnnouncementFilterUtils.FILTER_ALL
+                                            },
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("announcements_reset_filters_button")
+                                        ) {
+                                            Text("Reset Filters", color = colors.blue, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            } else {
+                                filteredAnnouncements.forEach { ann ->
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = colors.input,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (ann.isUrgent) colors.gold.copy(alpha = 0.6f) else colors.border
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { selectedAnnouncement = ann }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    AtuBadge(
+                                                        text = ann.category,
+                                                        backgroundColor = if (ann.isUrgent) colors.goldContainer else colors.blueContainer,
+                                                        contentColor = if (ann.isUrgent) colors.goldAccent else colors.textPrimary
+                                                    )
+                                                    Text(
+                                                        text = ann.dateLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.goldAccent
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(6.dp))
                                                 Text(
-                                                    text = ann.dateLabel,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colors.goldAccent
+                                                    text = ann.title,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = colors.textPrimary
+                                                )
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = ann.summary,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colors.textSecondary,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Text(
-                                                text = ann.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = colors.textPrimary
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = ann.summary,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = colors.textSecondary,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                contentDescription = "Read notice",
+                                                tint = colors.textSecondary,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                         }
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                            contentDescription = "Read notice",
-                                            tint = colors.textSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
                                     }
                                 }
                             }
