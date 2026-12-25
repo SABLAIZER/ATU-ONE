@@ -112,7 +112,7 @@ export function renderOverview(state, actions) {
 
   wrap.appendChild(makePanel(
     "Portal Status",
-    "Connected to Firebase Firestore (ai-studio-android-atuone-94997345-640a-497e-aab1-6431a038fb4e)",
+    "Connected securely to ATU ONE Cloud",
     el("div", { className: "info-box", text: infoText })
   ));
   return wrap;
