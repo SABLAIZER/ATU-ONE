@@ -12,6 +12,7 @@
     }
   ],
   "hosting": {
+    "site": "atu-one-admin",
     "public": "web-admin",
     "ignore": [
       "firebase.json",

@@ -17,7 +17,7 @@ This project includes `.github/workflows/deploy-web-admin.yml` and `.firebaserc`
    - Name: `FIREBASE_SERVICE_ACCOUNT`
    - Secret: paste the entire contents of the downloaded JSON file, then save.
 4. Open the **Actions** tab in GitHub, select **Deploy ATU ONE Web Admin Portal**, and click **Run workflow**. Every future push touching `web-admin/` or `firebase.json` deploys automatically.
-5. Open your live portal at **`https://gen-lang-client-0611988141.web.app`** and click **Sign in with Google** with `sablaizer@gmail.com`.
+5. Open your live portal at **`https://atu-one-admin.web.app`** and click **Sign in with Google** with `sablaizer@gmail.com`.
 
 ## Alternative: Deploy from a Computer (CLI)
 From the project root:
@@ -26,10 +26,10 @@ From the project root:
 firebase deploy --only hosting
 ```
 
-Firebase Hosting automatically serves `/__/firebase/init.json` on your live `https://gen-lang-client-0611988141.web.app` link — no API keys are hardcoded in source files. *(If the page asks for a Firebase Web Config JSON, make sure you have added at least one Web App under Firebase Console → Project Settings → Your apps.)*
+Firebase Hosting automatically serves `/__/firebase/init.json` on your live `https://atu-one-admin.web.app` link — no API keys are hardcoded in source files. *(If the page asks for a Firebase Web Config JSON, make sure you have added at least one Web App under Firebase Console → Project Settings → Your apps.)*
 
 ## Granting Secondary Admin Access
 For maximum safety, secondary admins cannot be added from the client app or website. Add their Firebase Auth UID as a document ID under `/admins/{uid}` in the Firebase Console (`Firestore -> ai-studio-android-atuone-94997345-640a-497e-aab1-6431a038fb4e -> admins`).
 
 ## Authorized Domains Check
-In **Firebase Console -> Authentication -> Settings -> Authorized domains**, ensure `gen-lang-client-0611988141.web.app` (or your custom domain) is listed so Google Sign-In works seamlessly.
+In **Firebase Console -> Authentication -> Settings -> Authorized domains**, ensure `atu-one-admin.web.app` (or your custom domain) is listed so Google Sign-In works seamlessly.
